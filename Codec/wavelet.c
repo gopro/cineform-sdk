@@ -28,13 +28,12 @@
 #include "macdefs.h"
 #endif
 
-#include <emmintrin.h>		// SSE2 intrinsics
+#include "cfhd_simd.h"
 
 #ifndef DEBUG
 #define DEBUG  (1 && _DEBUG)
 #endif
 #define TIMING (1 && _TIMING)
-#define XMMOPT (1 && _XMMOPT)
 
 #include <assert.h>
 
@@ -2241,6 +2240,62 @@ void TransformForwardTemporal(IMAGE *input1, int band1,
 	STOP(tk_temporal);
 }
 
+void InvertTemporalRow16s_scalar(const PIXEL *lowpass, const PIXEL *highpass,
+                                 PIXEL *even, PIXEL *odd, int width)
+{
+	int column;
+	for (column = 0; column < width; column++)
+	{
+		int low = lowpass[column];
+		int high = highpass[column];
+		odd[column] = (low + high) / 2;
+		even[column] = (low - high) / 2;
+	}
+}
+
+void FilterVerticalMiddleRow6Tap16s_scalar(PIXEL *lowpass[6], PIXEL *highpass[6],
+                                           int offset,
+                                           PIXEL *lowlow_out, PIXEL *highlow_out,
+                                           PIXEL *lowhigh_out, PIXEL *highhigh_out,
+                                           int width)
+{
+	int column;
+	for (column = 0; column < width; column++)
+	{
+		int32_t sum;
+
+		sum  = lowpass[2][offset];
+		sum += lowpass[3][offset];
+		lowlow_out[column] = SATURATE(sum);
+
+		sum  = -1 * lowpass[0][offset];
+		sum += -1 * lowpass[1][offset];
+		sum +=  1 * lowpass[4][offset];
+		sum +=  1 * lowpass[5][offset];
+		sum +=  4;
+		sum >>= 3;
+		sum +=  1 * lowpass[2][offset];
+		sum += -1 * lowpass[3][offset];
+		highlow_out[column] = SATURATE(sum);
+
+		sum  = highpass[2][offset];
+		sum += highpass[3][offset];
+		lowhigh_out[column] = SATURATE(sum);
+
+		sum  = -1 * highpass[0][offset];
+		sum += -1 * highpass[1][offset];
+		sum +=  1 * highpass[4][offset];
+		sum +=  1 * highpass[5][offset];
+		sum +=  4;
+		sum >>= 3;
+		sum +=  1 * highpass[2][offset];
+		sum += -1 * highpass[3][offset];
+		highhigh_out[column] = SATURATE(sum);
+
+		offset++;
+	}
+}
+
 void TransformInverseTemporal(IMAGE *temporal, IMAGE *frame0, IMAGE *frame1)
 {
 	ROI roi = {temporal->width, temporal->height};
@@ -2270,58 +2325,7 @@ void TransformInverseTemporal(IMAGE *temporal, IMAGE *frame0, IMAGE *frame1)
 	// Process each pair of lowpass and highpass rows
 	for (row = 0; row < roi.height; row++)
 	{
-		int column = 0;
-
-#if (1 && XMMOPT)
-
-		__m128i *low_ptr = (__m128i *)lowpass;
-		__m128i *high_ptr = (__m128i *)highpass;
-		__m128i *even_ptr = (__m128i *)even;
-		__m128i *odd_ptr = (__m128i *)odd;
-
-		int column_step = 8;
-		int post_column = roi.width - (roi.width % column_step);
-
-		for (; column < post_column; column += column_step)
-		{
-			__m128i low_epi16;
-			__m128i high_epi16;
-			__m128i even_epi16;
-			__m128i odd_epi16;
-
-			// Check that the pointers to the next groups of pixels are properly aligned
-			assert(ISALIGNED16(low_ptr));
-			assert(ISALIGNED16(high_ptr));
-
-			// Get four lowpass and four highpass coefficients
-			low_epi16 = _mm_load_si128(low_ptr++);
-			high_epi16 = _mm_load_si128(high_ptr++);
-
-			// Reconstruct the pixels in the frame0 row
-			even_epi16 = _mm_subs_epi16(low_epi16, high_epi16);
-			even_epi16 = _mm_srai_epi16(even_epi16, 1);
-			_mm_store_si128(even_ptr++, even_epi16);
-
-			// Reconstruct the pixels in the frame1 row
-			odd_epi16 = _mm_adds_epi16(low_epi16, high_epi16);
-			odd_epi16 = _mm_srai_epi16(odd_epi16, 1);
-			_mm_store_si128(odd_ptr++, odd_epi16);
-		}
-
-		// Should have exited the loop at the post processing column
-		assert(column == post_column);
-#endif
-
-		for (; column < roi.width; column++)
-		{
-			// Get the lowpass and highpass coefficients
-			int low = lowpass[column];
-			int high = highpass[column];
-
-			// Reconstruct the pixels in the even and odd fields
-			odd[column] = (low + high)/2;
-			even[column] = (low - high)/2;
-		}
+		g_cfhd_simd.invert_temporal_row_16s(lowpass, highpass, even, odd, roi.width);
 
 		// Advance to the next input and output rows
 		lowpass += lowpass_pitch;
@@ -3206,203 +3210,18 @@ void TransformForwardSpatialBYR3(uint8_t *input, int input_pitch, FRAME_INFO *fr
 			{
 				for (channel = 0; channel < num_channels; channel++)
 				{
-					__m128i *lowlow_ptr;
-					__m128i *highlow_ptr;
-					__m128i *lowhigh_ptr;
-					__m128i *highhigh_ptr;
-					__m128i half_epi16;
-					int offset = channel*width;
-
-					int column_step = 8;
-					int post_column = width - (width % column_step);
+					int offset = channel * width;
 
 					lowlow_row_ptr = lowlow_band[channel] + row*(transform[channel]->wavelet[frame_index]->pitch>>2);
 					lowhigh_row_ptr = lowhigh_band[channel] + row*(transform[channel]->wavelet[frame_index]->pitch>>2);
 					highlow_row_ptr = highlow_band[channel] + row*(transform[channel]->wavelet[frame_index]->pitch>>2);
 					highhigh_row_ptr = highhigh_band[channel] + row*(transform[channel]->wavelet[frame_index]->pitch>>2);
 
-					lowlow_ptr = (__m128i *)lowlow_row_ptr;
-					highlow_ptr = (__m128i *)highlow_buffer;
-					lowhigh_ptr = (__m128i *)lowhigh_buffer;
-					highhigh_ptr = (__m128i *)highhigh_buffer;
-
-					half_epi16 = _mm_set1_epi16(4); //was 4
-
-					// Start at the first column
-					column = 0;
-#if 1
-					// Process a group of eight pixels at a time
-					for (; column < post_column; column += column_step)
-					{
-						__m128i low_epi16;
-						__m128i sum_epi16;
-						__m128i sum8_epi16;
-						__m128i quad_epi16;
-
-
-						/***** Apply the vertical filters to the horizontal lowpass results *****/
-
-						// Load the first row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[0][offset]);
-
-						// Initialize the highpass filter sum
-						sum_epi16 = _mm_setzero_si128();
-
-						// Multiply each pixel by the first filter coefficient and sum the result
-						sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-						// Load the second row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[1][offset]);
-
-						// Multiply each pixel by the second filter coefficient and sum the result
-						sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-						// Load the third row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[2][offset]);
-
-						// Initialize the lowpass sum
-						low_epi16 = quad_epi16;
-
-						// Multiply each pixel by the third filter coefficient and sum the result
-						sum8_epi16 = _mm_setzero_si128();
-						sum8_epi16 = _mm_adds_epi16(sum8_epi16, quad_epi16);
-
-						// Load the fourth row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[3][offset]);
-
-						// Compute the four lowpass results
-						low_epi16 = _mm_adds_epi16(low_epi16, quad_epi16);
-
-						// Store the lowpass results
-						_mm_store_si128(lowlow_ptr++, low_epi16);
-
-						// Multiply each pixel by the fourth filter coefficient and sum the result
-						sum8_epi16 = _mm_subs_epi16(sum8_epi16, quad_epi16);
-
-						// Load the fifth row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[4][offset]);
-
-						// Multiply each pixel by the fifth filter coefficient and sum the result
-						sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-						// Load the sixth (last) row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[5][offset]);
-
-						// Multiply each pixel by the sixth filter coefficient and sum the result
-						sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-						sum_epi16 = _mm_adds_epi16(sum_epi16, half_epi16); // +7 rounding
-						sum_epi16 = _mm_srai_epi16(sum_epi16, 3); // divide 8
-
-						sum_epi16 = _mm_adds_epi16(sum_epi16, sum8_epi16);
-
-						// Store the four highpass results
-						_mm_store_si128(highlow_ptr++, sum_epi16);
-
-
-						/***** Apply the vertical filters to the horizontal highpass results *****/
-
-						sum_epi16 = _mm_setzero_si128();
-
-						// Load the first row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[0][offset]);
-
-						// Multiply each pixel by the first filter coefficient and sum the result
-						sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-						// Load the second row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[1][offset]);
-
-						// Multiply each pixel by the second filter coefficient and sum the result
-						sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-						// Load the third row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[2][offset]);
-
-						// Initialize the lowpass sum
-						low_epi16 = quad_epi16;
-
-						// Multiply each pixel by the third filter coefficient and sum the result
-						sum8_epi16 = _mm_setzero_si128();
-						sum8_epi16 = _mm_adds_epi16(sum8_epi16, quad_epi16);
-
-						// Load the fourth row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[3][offset]);
-
-						// Compute and store the four lowpass results
-						low_epi16 = _mm_adds_epi16(low_epi16, quad_epi16);
-						_mm_store_si128(lowhigh_ptr++, low_epi16);
-
-						// Multiply each pixel by the fourth filter coefficient and sum the result
-						sum8_epi16 = _mm_subs_epi16(sum8_epi16, quad_epi16);
-
-						// Load the fifth row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[4][offset]);
-
-						// Multiply each pixel by the fifth filter coefficient and sum the result
-						sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-						// Load the sixth (last) row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[5][offset]);
-
-						// Multiply each pixel by the sixth filter coefficient and sum the result
-						sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-						sum_epi16 = _mm_adds_epi16(sum_epi16, half_epi16); // +7 rounding
-						sum_epi16 = _mm_srai_epi16(sum_epi16, 3); // divide 8
-
-						sum_epi16 = _mm_adds_epi16(sum_epi16, sum8_epi16);
-
-						// Store the four highpass results
-						_mm_store_si128(highhigh_ptr++, sum_epi16);
-
-
-						offset+=column_step;
-					}
-
-					// Should have terminated the fast loop at the post processing column
-					assert(column == post_column);
-#endif
-
-					// Process the remaining pixels to the end of the row
-					for (; column < width; column++)
-					{
-						int32_t sum;
-
-						// Apply the lowpass vertical filter to the lowpass horizontal results
-						sum  = lowpass[2][offset];
-						sum += lowpass[3][offset];
-						lowlow_row_ptr[column] = SATURATE(sum);
-
-						// Apply the highpass vertical filter to the lowpass horizontal results
-						sum  = -1 * lowpass[0][offset];
-						sum += -1 * lowpass[1][offset];
-						sum +=  1 * lowpass[4][offset];
-						sum +=  1 * lowpass[5][offset];
-						sum +=	4;
-						sum >>= 3;
-						sum +=  1 * lowpass[2][offset];
-						sum += -1 * lowpass[3][offset];
-						highlow_buffer[column] = SATURATE(sum);
-
-						// Apply the lowpass vertical filter to the highpass horizontal results
-						sum  = highpass[2][offset];
-						sum += highpass[3][offset];
-						lowhigh_buffer[column] = SATURATE(sum);
-
-						// Apply the highpass vertical filter to the highpass horizontal results
-						sum  = -1 * highpass[0][offset];
-						sum += -1 * highpass[1][offset];
-						sum +=  1 * highpass[4][offset];
-						sum +=  1 * highpass[5][offset];
-						sum +=	4;
-						sum >>= 3;
-						sum +=  1 * highpass[2][offset];
-						sum += -1 * highpass[3][offset];
-						highhigh_buffer[column] = SATURATE(sum);
-
-						offset++;
-					}
+					g_cfhd_simd.filter_vertical_middle_row_6tap_16s(
+						lowpass, highpass, offset,
+						lowlow_row_ptr, highlow_buffer,
+						lowhigh_buffer, highhigh_buffer,
+						width);
 
 			#if _PACK_RUNS_IN_BAND_16S
 					// Quantize the current row of results for each 16-bit output band
@@ -3824,202 +3643,18 @@ void TransformForwardSpatialRGB30(uint8_t *input, int input_pitch, FRAME_INFO *f
 			{
 				for (channel = 0; channel < num_channels; channel++)
 				{
-					__m128i *lowlow_ptr;
-					__m128i *highlow_ptr;
-					__m128i *lowhigh_ptr;
-					__m128i *highhigh_ptr;
-					__m128i half_epi16;
-					int offset = channel*width;
-
-					int column_step = 8;
-					int post_column = width - (width % column_step);
+					int offset = channel * width;
 
 					lowlow_row_ptr = lowlow_band[channel] + row*(transform[channel]->wavelet[frame_index]->pitch>>2);
 					lowhigh_row_ptr = lowhigh_band[channel] + row*(transform[channel]->wavelet[frame_index]->pitch>>2);
 					highlow_row_ptr = highlow_band[channel] + row*(transform[channel]->wavelet[frame_index]->pitch>>2);
 					highhigh_row_ptr = highhigh_band[channel] + row*(transform[channel]->wavelet[frame_index]->pitch>>2);
 
-					lowlow_ptr = (__m128i *)lowlow_row_ptr;
-					highlow_ptr = (__m128i *)highlow_buffer;
-					lowhigh_ptr = (__m128i *)lowhigh_buffer;
-					highhigh_ptr = (__m128i *)highhigh_buffer;
-
-					half_epi16 = _mm_set1_epi16(4); //was 4
-
-					// Start at the first column
-					column = 0;
-#if 1
-					// Process a group of eight pixels at a time
-					for (; column < post_column; column += column_step)
-					{
-						__m128i low_epi16;
-						__m128i sum_epi16;
-						__m128i sum8_epi16;
-						__m128i quad_epi16;
-
-						/***** Apply the vertical filters to the horizontal lowpass results *****/
-
-						// Load the first row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[0][offset]);
-
-						// Initialize the highpass filter sum
-						sum_epi16 = _mm_setzero_si128();
-
-						// Multiply each pixel by the first filter coefficient and sum the result
-						sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-						// Load the second row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[1][offset]);
-
-						// Multiply each pixel by the second filter coefficient and sum the result
-						sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-						// Load the third row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[2][offset]);
-
-						// Initialize the lowpass sum
-						low_epi16 = quad_epi16;
-
-						// Multiply each pixel by the third filter coefficient and sum the result
-						sum8_epi16 = _mm_setzero_si128();
-						sum8_epi16 = _mm_adds_epi16(sum8_epi16, quad_epi16);
-
-						// Load the fourth row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[3][offset]);
-
-						// Compute the four lowpass results
-						low_epi16 = _mm_adds_epi16(low_epi16, quad_epi16);
-
-						// Store the lowpass results
-						_mm_store_si128(lowlow_ptr++, low_epi16);
-
-						// Multiply each pixel by the fourth filter coefficient and sum the result
-						sum8_epi16 = _mm_subs_epi16(sum8_epi16, quad_epi16);
-
-						// Load the fifth row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[4][offset]);
-
-						// Multiply each pixel by the fifth filter coefficient and sum the result
-						sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-						// Load the sixth (last) row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&lowpass[5][offset]);
-
-						// Multiply each pixel by the sixth filter coefficient and sum the result
-						sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-						sum_epi16 = _mm_adds_epi16(sum_epi16, half_epi16); // +7 rounding
-						sum_epi16 = _mm_srai_epi16(sum_epi16, 3); // divide 8
-
-						sum_epi16 = _mm_adds_epi16(sum_epi16, sum8_epi16);
-
-						// Store the four highpass results
-						_mm_store_si128(highlow_ptr++, sum_epi16);
-
-
-						/***** Apply the vertical filters to the horizontal highpass results *****/
-
-						sum_epi16 = _mm_setzero_si128();
-
-						// Load the first row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[0][offset]);
-
-						// Multiply each pixel by the first filter coefficient and sum the result
-						sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-						// Load the second row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[1][offset]);
-
-						// Multiply each pixel by the second filter coefficient and sum the result
-						sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-						// Load the third row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[2][offset]);
-
-						// Initialize the lowpass sum
-						low_epi16 = quad_epi16;
-
-						// Multiply each pixel by the third filter coefficient and sum the result
-						sum8_epi16 = _mm_setzero_si128();
-						sum8_epi16 = _mm_adds_epi16(sum8_epi16, quad_epi16);
-
-						// Load the fourth row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[3][offset]);
-
-						// Compute and store the four lowpass results
-						low_epi16 = _mm_adds_epi16(low_epi16, quad_epi16);
-						_mm_store_si128(lowhigh_ptr++, low_epi16);
-
-						// Multiply each pixel by the fourth filter coefficient and sum the result
-						sum8_epi16 = _mm_subs_epi16(sum8_epi16, quad_epi16);
-
-						// Load the fifth row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[4][offset]);
-
-						// Multiply each pixel by the fifth filter coefficient and sum the result
-						sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-						// Load the sixth (last) row of four pixels
-						quad_epi16 = _mm_load_si128((__m128i *)&highpass[5][offset]);
-
-						// Multiply each pixel by the sixth filter coefficient and sum the result
-						sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-						sum_epi16 = _mm_adds_epi16(sum_epi16, half_epi16); // +7 rounding
-						sum_epi16 = _mm_srai_epi16(sum_epi16, 3); // divide 8
-
-						sum_epi16 = _mm_adds_epi16(sum_epi16, sum8_epi16);
-
-						// Store the four highpass results
-						_mm_store_si128(highhigh_ptr++, sum_epi16);
-
-
-						offset+=column_step;
-					}
-
-					// Should have terminated the fast loop at the post processing column
-					assert(column == post_column);
-#endif
-
-					// Process the remaining pixels to the end of the row
-					for (; column < width; column++)
-					{
-						int32_t sum;
-
-						// Apply the lowpass vertical filter to the lowpass horizontal results
-						sum  = lowpass[2][offset];
-						sum += lowpass[3][offset];
-						lowlow_row_ptr[column] = SATURATE(sum);
-
-						// Apply the highpass vertical filter to the lowpass horizontal results
-						sum  = -1 * lowpass[0][offset];
-						sum += -1 * lowpass[1][offset];
-						sum +=  1 * lowpass[4][offset];
-						sum +=  1 * lowpass[5][offset];
-						sum +=	4;
-						sum >>= 3;
-						sum +=  1 * lowpass[2][offset];
-						sum += -1 * lowpass[3][offset];
-						highlow_buffer[column] = SATURATE(sum);
-
-						// Apply the lowpass vertical filter to the highpass horizontal results
-						sum  = highpass[2][offset];
-						sum += highpass[3][offset];
-						lowhigh_buffer[column] = SATURATE(sum);
-
-						// Apply the highpass vertical filter to the highpass horizontal results
-						sum  = -1 * highpass[0][offset];
-						sum += -1 * highpass[1][offset];
-						sum +=  1 * highpass[4][offset];
-						sum +=  1 * highpass[5][offset];
-						sum +=	4;
-						sum >>= 3;
-						sum +=  1 * highpass[2][offset];
-						sum += -1 * highpass[3][offset];
-						highhigh_buffer[column] = SATURATE(sum);
-
-						offset++;
-					}
+					g_cfhd_simd.filter_vertical_middle_row_6tap_16s(
+						lowpass, highpass, offset,
+						lowlow_row_ptr, highlow_buffer,
+						lowhigh_buffer, highhigh_buffer,
+						width);
 
 			#if _PACK_RUNS_IN_BAND_16S
 					// Quantize the current row of results for each 16-bit output band

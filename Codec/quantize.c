@@ -26,7 +26,6 @@
 #endif
 
 #define TIMING (1 && _TIMING)
-#define XMMOPT (1 && _XMMOPT)
 
 #ifndef DEBUG_VBR
 #define DEBUG_VBR 0
@@ -34,7 +33,7 @@
 
 #include <assert.h>
 #include <memory.h>
-#include <emmintrin.h>
+#include "cfhd_simd.h"
 #include "quantize.h"
 #include "filter.h"
 #include "encoder.h"
@@ -812,64 +811,16 @@ void QuantizeBand(IMAGE *wavelet, int band, int divisor)
 
 
 // Quantize a row of 16-bit signed coefficients using inplace computation
-void QuantizeRow16s(PIXEL16S *rowptr, int length, int divisor)
+void QuantizeRow16s_scalar(PIXEL16S *rowptr, int length, int divisor)
 {
-	short multiplier;
+	unsigned short multiplier;
 	int column;
-
-#if (1 && XMMOPT)
-	__m128i *group_ptr = (__m128i *)rowptr;
-	__m128i zero_si128 = _mm_setzero_si128();
-	__m128i quant_epi16;
-	__m128i sign1_epi16;
-	__m128i input1_epi16;
-	__m128i output1_epi16;
-
-	const int column_step = 8;
-	const int post_column = length - (length % column_step);
-#endif
 
 	if (divisor <= 1) return;
 
-	// Change division to multiplication by a fraction
-	multiplier = (uint32_t)(1 << 16) / divisor;
+	multiplier = (unsigned short)((uint32_t)(1 << 16) / divisor);
 
-	// Start at the left column
-	column = 0;
-
-#if (1 && XMMOPT)
-
-	quant_epi16 = _mm_set1_epi16(multiplier);
-
-	// Quantize eight signed coefficients in parallel
-	for (; column < post_column; column += column_step)
-	{
-		// Load eight pixels and compute the sign
-		input1_epi16 = _mm_load_si128(group_ptr);
-		sign1_epi16 = _mm_cmplt_epi16(input1_epi16, zero_si128);
-
-		// Compute the absolute value
-		input1_epi16 = _mm_xor_si128(input1_epi16, sign1_epi16);
-		input1_epi16 = _mm_sub_epi16(input1_epi16, sign1_epi16);
-
-		// Multiply by the quantization factor
-		output1_epi16 = _mm_mulhi_epu16(input1_epi16, quant_epi16);
-
-		// Restore the sign
-		output1_epi16 = _mm_xor_si128(output1_epi16, sign1_epi16);
-		output1_epi16 = _mm_sub_epi16(output1_epi16, sign1_epi16);
-
-		// Save the packed results and advance to the next group
-		_mm_store_si128(group_ptr++, output1_epi16);
-	}
-
-	// Check that the loop terminated at the post processing column
-	assert(column == post_column);
-
-#endif
-
-	// Finish the rest of the row
-	for (; column < length; column++)
+	for (column = 0; column < length; column++)
 	{
 		int value = rowptr[column];
 		LONGWORD result;
@@ -887,6 +838,11 @@ void QuantizeRow16s(PIXEL16S *rowptr, int length, int divisor)
 			rowptr[column] = SATURATE_16S(value);
 		}
 	}
+}
+
+void QuantizeRow16s(PIXEL16S *rowptr, int length, int divisor)
+{
+	g_cfhd_simd.quantize_row_16s(rowptr, length, divisor);
 }
 
 
@@ -1004,101 +960,35 @@ void QuantizeRow8s(PIXEL8S *rowptr, int length, int divisor)
 
 // Quantize a row of 16-bit signed coefficients without overwriting the input
 // Original version that did not unroll the fast loop
-void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
+void QuantizeRow16sTo16s_scalar(PIXEL *input, PIXEL *output, int length, int divisor,
 	int midpoint_prequant)
 {
 	uint32_t multiplier;
 	int column;
 
- #if (1 && XMMOPT)
-
-	__m128i *input_ptr = (__m128i *)input;
-	__m128i *output_ptr = (__m128i *)output;
-	__m128i zero_si128 = _mm_setzero_si128();
-	__m128i quant_epi16;
-	__m128i sign1_epi16;
-	__m128i input1_epi16;
-	__m128i output1_epi16;
-	__m128i offset_epi16;
-
-	const int column_step = 8;
-	const int post_column = length - (length % column_step);
- #endif
-
 #if MIDPOINT_PREQUANT
-	int prequant_midpoint = 0;// divisor/2;
+	int prequant_midpoint = 0;
 	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
 		prequant_midpoint = divisor / midpoint_prequant;
-
 		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
 		{
 			if(prequant_midpoint)
 				prequant_midpoint--;
 		}
 	}
+#else
+	(void)midpoint_prequant;
 #endif
 
 	if (divisor <= 1) {
-		// Copy the input to the output without quantization
 		memcpy(output, input, length * sizeof(PIXEL));
-
 		return;
 	}
 
-	//START(tk_quant);
-
-	// Change division to multiplication by a fraction
 	multiplier = (uint32_t)(1 << 16) / divisor;
 
-	// Start at the left column
-	column = 0;
-
- #if (1 && XMMOPT)
-
-	quant_epi16 = _mm_set1_epi16(multiplier);
-
-  #if MIDPOINT_PREQUANT
-	offset_epi16 = _mm_set1_epi16(prequant_midpoint);
-  #endif
-
-	// Quantize and pack eight signed coefficients per loop iteration
-	for (; column < post_column; column += column_step)
-	{
-		input1_epi16 = _mm_load_si128(input_ptr++);
-
-		// Compute the sign
-		sign1_epi16 = _mm_cmplt_epi16(input1_epi16, zero_si128);
-
-		// Compute the absolute value
-		input1_epi16 = _mm_xor_si128(input1_epi16, sign1_epi16);
-		input1_epi16 = _mm_sub_epi16(input1_epi16, sign1_epi16);
-
-  #if MIDPOINT_PREQUANT
-		// Add the prequant_midpoint for quantization rounding
-		input1_epi16 = _mm_add_epi16(input1_epi16, offset_epi16);
-  #endif
-
-		// Multiply by the quantization factor
-		output1_epi16 = _mm_mulhi_epu16(input1_epi16, quant_epi16);
-
-		// Restore the sign
-		output1_epi16 = _mm_xor_si128(output1_epi16, sign1_epi16);
-		output1_epi16 = _mm_sub_epi16(output1_epi16, sign1_epi16);
-
-  #if 0
-		_mm_store_si128(output_ptr++, output1_epi16);
-  #else
-		_mm_stream_si128(output_ptr++, output1_epi16);
-  #endif
-	}
-
-	// Check that the loop terminated at the post processing column
-	assert(column == post_column);
- #endif
-
-	// Finish the rest of the row
-	for (; column < length; column++)
+	for (column = 0; column < length; column++)
 	{
 		int value = input[column];
 		LONGWORD result;
@@ -1124,8 +1014,12 @@ void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
 			output[column] = SATURATE_16S(value);
 		}
 	}
+}
 
-	//STOP(tk_quant);
+void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
+	int midpoint_prequant)
+{
+	g_cfhd_simd.quantize_row_16s_to_16s(input, output, length, divisor, midpoint_prequant);
 }
 
 #elif 0
@@ -1643,161 +1537,67 @@ void QuantizeRow16sToCoded(ENCODER *encoder, BITSTREAM *stream, PIXEL *input, in
 
 
 // Quantize a row of 16-bit signed coefficients and pack to 8 bits
-void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
+void QuantizeRow16sTo8s_scalar(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
 	int midpoint_prequant)
 {
 	unsigned short multiplier;
 	int column;
 
-#if (1 && XMMOPT)
-	__m128i *input_ptr = (__m128i *)input;
-	__m128i *output_ptr = (__m128i *)output;
-	__m128i zero_si128 = _mm_setzero_si128();
-	__m128i quant_epi16;
-	__m128i sign1_epi16;
-	__m128i sign2_epi16;
-	__m128i input1_epi16;
-	__m128i input2_epi16;
-	__m128i output1_epi16;
-	__m128i output2_epi16;
-	__m128i output_epi8;
-	__m128i offset_epi16;
-
-	const int column_step = 16;
-	const int post_column = length - (length % column_step);
-#endif
-
 #if MIDPOINT_PREQUANT
-	int prequant_midpoint = 0;// divisor/2;
+	int prequant_midpoint = 0;
 	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
 		prequant_midpoint = divisor / midpoint_prequant;
-
 		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
 		{
 			if(prequant_midpoint)
 				prequant_midpoint--;
 		}
 	}
+#else
+	(void)midpoint_prequant;
 #endif
 
 	if (divisor <= 1) {
 		ROI roi = {length, 1};
 		Convert16sTo8s(input, 0, output, 0, roi);
-		goto finish;
+		return;
 	}
 
-	//START(tk_quant);
+	multiplier = (unsigned short)((uint32_t)(1 << 16) / divisor);
 
-	// Change division to multiplication by a fraction
-	multiplier = (uint32_t)(1 << 16) / divisor;
-
-	// Start at the left column
-	column = 0;
-
-#if (1 && XMMOPT)
-
-	quant_epi16 = _mm_set1_epi16(multiplier);
-
-	// Preload the first eight coefficients
-	input1_epi16 = _mm_load_si128(input_ptr++);
-
-#if MIDPOINT_PREQUANT
-	offset_epi16 = _mm_set1_epi16(prequant_midpoint);
-#endif
-
-	// Quantize and pack eight signed coefficients per loop iteration
-	for (; column < post_column; column += column_step)
-	{
-		// Preload the second eight coefficients
-		input2_epi16 = _mm_load_si128(input_ptr++);
-
-		// Add the rounding adjustment
-		//input1_epi16 = _mm_add_epi16(input1_epi16, round_epi16);
-
-		// Compute the sign
-		sign1_epi16 = _mm_cmplt_epi16(input1_epi16, zero_si128);
-
-		// Compute the absolute value
-		input1_epi16 = _mm_xor_si128(input1_epi16, sign1_epi16);
-		input1_epi16 = _mm_sub_epi16(input1_epi16, sign1_epi16);
-
-#if MIDPOINT_PREQUANT
-		// Add the prequant_midpoint for quantization rounding
-		input1_epi16 = _mm_add_epi16(input1_epi16, offset_epi16);
-#endif
-
-		// Multiply by the quantization factor
-		output1_epi16 = _mm_mulhi_epu16(input1_epi16, quant_epi16);
-
-		// Restore the sign
-		output1_epi16 = _mm_xor_si128(output1_epi16, sign1_epi16);
-		output1_epi16 = _mm_sub_epi16(output1_epi16, sign1_epi16);
-
-		// Preload the first eight coefficients
-		input1_epi16 = _mm_load_si128(input_ptr++);
-
-		// Add the rounding adjustment
-		//input2_epi16 = _mm_add_epi16(input2_epi16, round_epi16);
-
-		// Compute the sign
-		sign2_epi16 = _mm_cmplt_epi16(input2_epi16, zero_si128);
-
-		// Compute the absolute value
-		input2_epi16 = _mm_xor_si128(input2_epi16, sign2_epi16);
-		input2_epi16 = _mm_sub_epi16(input2_epi16, sign2_epi16);
-
-#if MIDPOINT_PREQUANT
-		// Add the prequant_midpoint for quantization rounding
-		input2_epi16 = _mm_add_epi16(input2_epi16, offset_epi16);
-#endif
-
-		// Multiply by the quantization factor
-		output2_epi16 = _mm_mulhi_epu16(input2_epi16, quant_epi16);
-
-		// Restore the sign
-		output2_epi16 = _mm_xor_si128(output2_epi16, sign2_epi16);
-		output2_epi16 = _mm_sub_epi16(output2_epi16, sign2_epi16);
-
-		// Pack the two sets of eight output values
-		output_epi8 = _mm_packs_epi16(output1_epi16, output2_epi16);
-#if 1
-		_mm_store_si128(output_ptr++, output_epi8);
-#else
-		_mm_stream_si128(output_ptr++, output_epi8);
-#endif
-	}
-
-	// Check that the loop terminated at the post processing column
-	assert(column == post_column);
-
-#endif
-
-	// Finish the rest of the row
-	for (; column < length; column++)
+	for (column = 0; column < length; column++)
 	{
 		int value = input[column];
 		LONGWORD result;
 
 		if (value >= 0)
 		{
+#if MIDPOINT_PREQUANT
+			result.longword = (value + prequant_midpoint) * multiplier;
+#else
 			result.longword = value * multiplier;
+#endif
 			value = (short)result.halfword.upper;
 			output[column] = SATURATE_8S(value);
 		}
 		else {
 			value = (- value);
+#if MIDPOINT_PREQUANT
+			result.longword = (value + prequant_midpoint) * multiplier;
+#else
 			result.longword = value * multiplier;
+#endif
 			value = -(short)result.halfword.upper;
 			output[column] = SATURATE_8S(value);
 		}
 	}
+}
 
-	//STOP(tk_quant);
-
-finish:
-	//_mm_empty();	// Clear the mmx register state
-	return;
+void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
+	int midpoint_prequant)
+{
+	g_cfhd_simd.quantize_row_16s_to_8s(input, output, length, divisor, midpoint_prequant);
 }
 
 
@@ -1814,153 +1614,19 @@ finish:
 
 
 
-void DequantizeBandRow(PIXEL8S *input, int width, int quantization, PIXEL *output)
+void DequantizeBandRow_scalar(PIXEL8S *input, int width, int quantization, PIXEL *output)
 {
-	// Start at the left column
-	int column = 0;
+	int column;
 
-	// Compute the offset within the quantization interval
 #if !MIDPOINT_PREQUANT
 	const int midpoint = (1 * quantization) / 2;
 #else
 	const int midpoint = 0;
 #endif
 
-	// Length of the row in bytes
-	const int row_size = width * sizeof(PIXEL);
-
-	// Compute the cache line size for the prefetch cache
-	const size_t prefetch_size = 2 * _CACHE_LINE_SIZE;
-
-	// The distance (in bytes) for prefetching the next block of input data
-	const size_t prefetch_offset = 1 * ALIGN(row_size, prefetch_size);
-
-	// Address of the cache line for the current block
-	//const char *block_address = (char *)ALIGN(input, prefetch_size);
-
-#if (1 && XMMOPT)
-
-	const int column_step = 16;
-	const int post_column = width - (width % column_step);
-
-	__m128i *input_ptr = (__m128i *)input;
-	__m128i *output_ptr = (__m128i *)output;
-	__m128i quant_epi16 = _mm_set1_epi16(quantization);
-	__m128i input1_epi8;
-	__m128i input2_epi8;
-	__m128i input1_epi16;
-	__m128i input2_epi16;
-	__m128i output_epi16;
-	__m128i sign_epi8;
-	__m128i sign1_epi16;
-	__m128i sign2_epi16;
-	__m128i zero_si128 = _mm_setzero_si128();
-
-#endif
-
-	// Check that the addresses are properly aligned
-	assert(ISALIGNED16(input));
-	assert(ISALIGNED16(output));
-
-	// Prefetch rows that may be used in the near future
-	//cfhd_prefetch_t2(block_address + prefetch_offset);
-
-#if (1 && XMMOPT)
-
-	// Preload the first sixteen input coefficients
-	input1_epi8 = _mm_load_si128(input_ptr++);
-
-	// Compute the sign of the coefficients
-	sign_epi8 = _mm_cmpgt_epi8(zero_si128, input1_epi8);
-
-	// Compute the absolute value of the coefficients
-	input1_epi8 = _mm_xor_si128(input1_epi8, sign_epi8);
-	input1_epi8 = _mm_subs_epi8(input1_epi8, sign_epi8);
-
-	// Unpack the first eight coefficients and the sign
-	input1_epi16 = _mm_unpacklo_epi8(input1_epi8, zero_si128);
-	sign1_epi16 = _mm_unpacklo_epi8(sign_epi8, sign_epi8);
-
-	// Dequantize sixteen coefficients per loop iteration
-	for (; column < post_column; column += column_step)
-	{
-
-#if (1 && PREFETCH)
-		// Prefetch input data that may be used in the near future
-		//if (ISALIGNED(input_ptr, prefetch_size))
-		{
-			cfhd_prefetch_t2((const char *)input_ptr + prefetch_offset);
-		}
-#endif
-
-		// Load the next sixteen input coefficients
-		input2_epi8 = _mm_load_si128(input_ptr++);
-
-		// Unpack the second eight coefficients and the sign
-		input2_epi16 = _mm_unpackhi_epi8(input1_epi8, zero_si128);
-		sign2_epi16 = _mm_unpackhi_epi8(sign_epi8, sign_epi8);
-
-		// Dequantize the first eight coefficients
-		output_epi16 = _mm_mullo_epi16(input1_epi16, quant_epi16);
-
-#if !MIDPOINT_PREQUANT
-		// Shift the nonzero results to the midpoint of the quantization interval
-		offset_epi16 = _mm_set1_epi16(midpoint);
-		mask_epi16 = _mm_cmpeq_epi16(output_epi16, zero_si128);
-		offset_epi16 = _mm_andnot_si128(mask_epi16, offset_epi16);
-		output_epi16 = _mm_add_epi16(output_epi16, offset_epi16);
-#endif
-
-		// Restore the sign
-		output_epi16 = _mm_xor_si128(output_epi16, sign1_epi16);
-		output_epi16 = _mm_sub_epi16(output_epi16, sign1_epi16);
-
-		// Store the dequantized coefficients
-		_mm_store_si128(output_ptr++, output_epi16);
-
-		// Dequantize the second eight coefficients
-		output_epi16 = _mm_mullo_epi16(input2_epi16, quant_epi16);
-
-#if !MIDPOINT_PREQUANT
-		// Shift the nonzero results to the midpoint of the quantization interval
-		offset_epi16 = _mm_set1_epi16(midpoint);
-		mask_epi16 = _mm_cmpeq_epi16(output_epi16, zero_si128);
-		offset_epi16 = _mm_andnot_si128(mask_epi16, offset_epi16);
-		output_epi16 = _mm_add_epi16(output_epi16, offset_epi16);
-#endif
-
-		// Restore the sign
-		output_epi16 = _mm_xor_si128(output_epi16, sign2_epi16);
-		output_epi16 = _mm_sub_epi16(output_epi16, sign2_epi16);
-
-		// Store the dequantized coefficients
-		_mm_store_si128(output_ptr++, output_epi16);
-
-		// Use the next eight input coefficients for the next loop iteration
-		input1_epi8 = input2_epi8;
-
-		// Compute the sign of the coefficients
-		sign_epi8 = _mm_cmpgt_epi8(zero_si128, input1_epi8);
-
-		// Compute the absolute value of the coefficients
-		input1_epi8 = _mm_xor_si128(input1_epi8, sign_epi8);
-		input1_epi8 = _mm_subs_epi8(input1_epi8, sign_epi8);
-
-		// Unpack the first eight coefficients
-		input1_epi16 = _mm_unpacklo_epi8(input1_epi8, zero_si128);
-		sign1_epi16 = _mm_unpacklo_epi8(sign_epi8, sign_epi8);
-	}
-
-	// Check that the loop terminated at the post processing column
-	assert(column == post_column);
-
-#endif
-
-	// Undo quantization for the rest of the row
-	for (; column < width; column++) {
+	for (column = 0; column < width; column++) {
 		int value = input[column];
 
-		// Dequantize the absolute value
 		if (value > 0) {
 			value = (quantization * value) + midpoint;
 		}
@@ -1970,9 +1636,13 @@ void DequantizeBandRow(PIXEL8S *input, int width, int quantization, PIXEL *outpu
 			value = (- value);
 		}
 
-		// Store the dequantized coefficient
 		output[column] = value;
 	}
+}
+
+void DequantizeBandRow(PIXEL8S *input, int width, int quantization, PIXEL *output)
+{
+	g_cfhd_simd.dequantize_band_row_8s(input, width, quantization, output);
 }
 
 
