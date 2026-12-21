@@ -21,6 +21,7 @@
 
 
 #include "stdafx.h"
+#include "cfhd_simd.h"
 
 
 #include "image.h"
@@ -515,7 +516,7 @@ static const float rgb2yuvVS709[3][4] =
 #endif
 
 #define NEWDITHER	0
-void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
+void ConvertLinesToOutput_scalar(DECODER *decoder, int width, int height, int linenum,
 						    unsigned short *src, uint8_t *output, int pitch,
 							int format, int whitepoint, int flags)
 {
@@ -3050,6 +3051,11 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 			assert(0);
 			break;
 	}
+}
+
+void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum, unsigned short *src, uint8_t *output, int pitch, int format, int whitepoint, int flags)
+{
+	g_cfhd_simd.convert_lines_to_output(decoder, width, height, linenum, src, output, pitch, format, whitepoint, flags);
 }
 
 
@@ -7978,7 +7984,7 @@ int lines;
 
 
 
-void FastBlendWP13(short *Aptr, short *Bptr, short *output, int bytes)
+void FastBlendWP13_scalar(short *Aptr, short *Bptr, short *output, int bytes)
 {
 	int i=0;
 
@@ -7989,7 +7995,12 @@ void FastBlendWP13(short *Aptr, short *Bptr, short *output, int bytes)
 	}
 }
 
-void FastBlurV(unsigned short *Aptr, unsigned short *Bptr, unsigned short *Cptr,
+void FastBlendWP13(short *Aptr, short *Bptr, short *output, int bytes)
+{
+	g_cfhd_simd.fast_blend_wp13(Aptr, Bptr, output, bytes);
+}
+
+void FastBlurV_scalar(unsigned short *Aptr, unsigned short *Bptr, unsigned short *Cptr,
 			   unsigned short *output, int pixels)
 {
 	int i=0;
@@ -8006,8 +8017,13 @@ void FastBlurV(unsigned short *Aptr, unsigned short *Bptr, unsigned short *Cptr,
 	}
 }
 
+void FastBlurV(unsigned short *Aptr, unsigned short *Bptr, unsigned short *Cptr, unsigned short *output, int pixels)
+{
+	g_cfhd_simd.fast_blur_v(Aptr, Bptr, Cptr, output, pixels);
+}
 
-void FastSharpeningBlurV(unsigned short *Aptr,
+
+void FastSharpeningBlurV_scalar(unsigned short *Aptr,
 						 unsigned short *Bptr,
 						 unsigned short *Cptr,
 						 unsigned short *Dptr,
@@ -8074,6 +8090,11 @@ void FastSharpeningBlurV(unsigned short *Aptr,
 		mix = (uint16_t)(mix << (-shiftsse2));
 		output[i] = mix;
 	}
+}
+
+void FastSharpeningBlurV(unsigned short *Aptr, unsigned short *Bptr, unsigned short *Cptr, unsigned short *Dptr, unsigned short *Eptr, unsigned short *output, int pixels, int sharpness)
+{
+	g_cfhd_simd.fast_sharpening_blur_v(Aptr, Bptr, Cptr, Dptr, Eptr, output, pixels, sharpness);
 }
 
 
@@ -8819,7 +8840,7 @@ void VerticalOnlyDemosaicRAWFast(DECODER *decoder, FRAME_INFO *info, int thread_
 	}
 }
 
-void NoDemosaicRAW(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t *output, int pitch, uint8_t *scratch, int scratchsize)
+void NoDemosaicRAW_scalar(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t *output, int pitch, uint8_t *scratch, int scratchsize)
 {
 	//int bayer_format = decoder->cfhddata.bayer_format;
 	THREAD_ERROR error;
@@ -8932,6 +8953,11 @@ void NoDemosaicRAW(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t
 			return;
 		}
 	}
+}
+
+void NoDemosaicRAW(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t *output, int pitch, uint8_t *scratch, int scratchsize)
+{
+	g_cfhd_simd.no_demosaic_raw(decoder, info, thread_index, output, pitch, scratch, scratchsize);
 }
 
 
@@ -10893,7 +10919,7 @@ void Row16uFull2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_inde
 
 
 
-void Row16uHalf2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t *output, int pitch, int frame, uint8_t *scratch, int scratchsize, int threading)
+void Row16uHalf2OutputFormat_scalar(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t *output, int pitch, int frame, uint8_t *scratch, int scratchsize, int threading)
 {
 	THREAD_ERROR error = THREAD_ERROR_OKAY;
 	int channel;
@@ -11214,7 +11240,12 @@ void Row16uHalf2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_inde
 	}
 }
 
-void Row16uQuarter2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_index,
+void Row16uHalf2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t *output, int pitch, int frame, uint8_t *scratch, int scratchsize, int threading)
+{
+	g_cfhd_simd.row16u_half2_output_format(decoder, info, thread_index, output, pitch, frame, scratch, scratchsize, threading);
+}
+
+void Row16uQuarter2OutputFormat_scalar(DECODER *decoder, FRAME_INFO *info, int thread_index,
 	uint8_t *output, int pitch, int frame, uint8_t *scratch, size_t scratchsize, int threading,
 	uint8_t *channeldata[TRANSFORM_MAX_CHANNELS], // used in quarter res decodes
 	int channelpitch[TRANSFORM_MAX_CHANNELS]) // used in quarter res decodes)
@@ -11478,6 +11509,11 @@ void Row16uQuarter2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_i
 			return;
 		}
 	}
+}
+
+void Row16uQuarter2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t *output, int pitch, int frame, uint8_t *scratch, size_t scratchsize, int threading, uint8_t *channeldata[TRANSFORM_MAX_CHANNELS], int channelpitch[TRANSFORM_MAX_CHANNELS])
+{
+	g_cfhd_simd.row16u_quarter2_output_format(decoder, info, thread_index, output, pitch, frame, scratch, scratchsize, threading, channeldata, channelpitch);
 }
 
 //Convert any decompressed planar ROWs of PIXEL16U into most output formats.
@@ -12238,7 +12274,7 @@ THREAD_PROC(WorkerThreadProc, lpParam)
 
 // Used in RT YUYV playback, no demosaic applied
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed ouput pixels thru LUT
-void InvertHorizontalStrip16sBayerThruLUT(HorizontalFilterParams)
+void InvertHorizontalStrip16sBayerThruLUT_scalar(HorizontalFilterParams)
 {
 	int num_channels = CODEC_NUM_CHANNELS;
 	int height = roi.height;
@@ -12805,12 +12841,17 @@ void InvertHorizontalStrip16sBayerThruLUT(HorizontalFilterParams)
 	}
 }
 
+void InvertHorizontalStrip16sBayerThruLUT(HorizontalFilterParams)
+{
+	g_cfhd_simd.invert_horizontal_strip_16s_bayer_thru_lut(decoder, thread_index, lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision, format);
+}
+
 
 
 
 // Used in RT YUYV playback
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed YUV pixels
-void InvertHorizontalStrip16s444ThruLUT(HorizontalFilterParams)
+void InvertHorizontalStrip16s444ThruLUT_scalar(HorizontalFilterParams)
 {
 	int num_channels = CODEC_NUM_CHANNELS;
 	int height = roi.height;
@@ -13053,9 +13094,14 @@ void InvertHorizontalStrip16s444ThruLUT(HorizontalFilterParams)
 	}
 }
 
+void InvertHorizontalStrip16s444ThruLUT(HorizontalFilterParams)
+{
+	g_cfhd_simd.invert_horizontal_strip_16s_444_thru_lut(decoder, thread_index, lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision, format);
+}
 
 
-void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linenum,
+
+void Convert4444LinesToOutput_scalar(DECODER *decoder, int width, int height, int linenum,
 						    unsigned short *src, uint8_t *output, int pitch,
 							int format, int whitepoint, int flags)
 {
@@ -14369,6 +14415,11 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 			assert(0);
 			break;
 	}
+}
+
+void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linenum, unsigned short *src, uint8_t *output, int pitch, int format, int whitepoint, int flags)
+{
+	g_cfhd_simd.convert_4444_lines_to_output(decoder, width, height, linenum, src, output, pitch, format, whitepoint, flags);
 }
 
 

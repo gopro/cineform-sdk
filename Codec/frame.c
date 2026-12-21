@@ -25,6 +25,7 @@
 #include <assert.h>
 #include <math.h>
 #include "config.h"
+#include "cfhd_simd.h"
 #include "frame.h"
 #include "wavelet.h"
 #include "color.h"
@@ -372,7 +373,7 @@ void ConvertPackedToFrame(uint8_t *data, int width, int height, int pitch, FRAME
 
 
 // Faster version of ConvertRGBToFrame8uNoIPP using MMX intrinsics
-void ConvertRGB32to10bitYUVFrame(uint8_t *rgb, int pitch, FRAME *frame,  uint8_t *scratch, int scratchsize, int color_space,
+void ConvertRGB32to10bitYUVFrame_scalar(uint8_t *rgb, int pitch, FRAME *frame,  uint8_t *scratch, int scratchsize, int color_space,
 								 int precision, int srcHasAlpha, int rgbaswap)
 {
 	ROI roi;
@@ -517,6 +518,11 @@ void ConvertRGB32to10bitYUVFrame(uint8_t *rgb, int pitch, FRAME *frame,  uint8_t
 		frame->format = FRAME_FORMAT_GRAY;
 #endif
 	}
+}
+
+void ConvertRGB32to10bitYUVFrame(uint8_t *rgb, int pitch, FRAME *frame,  uint8_t *scratch, int scratchsize, int color_space, int precision, int srcHasAlpha, int rgbaswap)
+{
+	g_cfhd_simd.convert_rgb32to10bit_yuv_frame(rgb, pitch, frame, scratch, scratchsize, color_space, precision, srcHasAlpha, rgbaswap);
 }
 
 
@@ -1079,7 +1085,7 @@ void ConvertYV12to10bitYUVFrame(uint8_t *nv12, int pitch, FRAME *frame,  uint8_t
 }
 
 
-void ConvertYUYVToFrame16s(uint8_t *yuv, int pitch, FRAME *frame, uint8_t *buffer)
+void ConvertYUYVToFrame16s_scalar(uint8_t *yuv, int pitch, FRAME *frame, uint8_t *buffer)
 {
 	IMAGE *y_image;
 	IMAGE *u_image;
@@ -1200,6 +1206,11 @@ void ConvertYUYVToFrame16s(uint8_t *yuv, int pitch, FRAME *frame, uint8_t *buffe
 	}
 }
 
+void ConvertYUYVToFrame16s(uint8_t *yuv, int pitch, FRAME *frame, uint8_t *buffer)
+{
+	g_cfhd_simd.convert_yuyv_to_frame16s(yuv, pitch, frame, buffer);
+}
+
 
 //#if BUILD_PROSPECT
 // Convert the packed 10-bit YUV 4:2:2 to planes of 8-bit YUV
@@ -1302,6 +1313,7 @@ void ConvertV210ToFrame8u(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffe
 		image->pixel_type[0] = PIXEL_TYPE_8U;
 	}
 }
+
 #endif
 //#endif
 
@@ -1515,7 +1527,7 @@ void ConvertYU64ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 
 
 // Convert the packed 8-bit BAYER RGB to planes of 16-bit RGBA
-void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+void ConvertBYR1ToFrame16s_scalar(int bayer_format, uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
 {
 	IMAGE *g_image;
 	IMAGE *rg_diff_image;
@@ -1624,6 +1636,11 @@ void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *fr
 	}
 }
 
+void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+{
+	g_cfhd_simd.convert_byr1_to_frame16s(bayer_format, data, pitch, frame, buffer);
+}
+
 
 #include <math.h>
 
@@ -1633,7 +1650,7 @@ void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *fr
 #define BYR2_SWAP_R_B	0
 
 // Convert the packed 16-bit BAYER RGB to planes of 16-bit RGBA
-void ConvertBYR2ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+void ConvertBYR2ToFrame16s_scalar(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
 {
 	IMAGE *g_image;
 	IMAGE *rg_diff_image;
@@ -1835,6 +1852,11 @@ void ConvertBYR2ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 	}
 }
 
+void ConvertBYR2ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+{
+	g_cfhd_simd.convert_byr2_to_frame16s(data, pitch, frame, buffer);
+}
+
 
 
 
@@ -1922,7 +1944,7 @@ int ConvertPackedToRawBayer16(int width, int height, uint32_t *uncompressed_chun
 
 
 
-int ConvertPackedToBYR2(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch, unsigned short *curve)
+int ConvertPackedToBYR2_scalar(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch, unsigned short *curve)
 {
 	int row, x;	
 
@@ -1983,7 +2005,12 @@ int ConvertPackedToBYR2(int width, int height, uint32_t *uncompressed_chunk, uin
 	return 0;
 }
 
-int ConvertPackedToBYR3(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch)
+int ConvertPackedToBYR2(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch, unsigned short *curve)
+{
+	return g_cfhd_simd.convert_packed_to_byr2(width, height, uncompressed_chunk, uncompressed_size, output_buffer, output_pitch, curve);
+}
+
+int ConvertPackedToBYR3_scalar(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch)
 {
 	int row, x;
 
@@ -2017,7 +2044,12 @@ int ConvertPackedToBYR3(int width, int height, uint32_t *uncompressed_chunk, uin
 	return 0;
 }
 
-int ConvertBYR3ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t *buffer)
+int ConvertPackedToBYR3(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch)
+{
+	return g_cfhd_simd.convert_packed_to_byr3(width, height, uncompressed_chunk, uncompressed_size, output_buffer, output_pitch);
+}
+
+int ConvertBYR3ToPacked_scalar(uint8_t *data, int pitch, int width, int height, uint8_t *buffer)
 {
 	int row,x;
 
@@ -2056,6 +2088,11 @@ int ConvertBYR3ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 	}
 
 	return 3 * width * 4 * height / 2;
+}
+
+int ConvertBYR3ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t *buffer)
+{
+	return g_cfhd_simd.convert_byr3_to_packed(data, pitch, width, height, buffer);
 }
 
 
@@ -2221,7 +2258,7 @@ int ConvertDPX0ToRGB10(uint8_t *data, int pitch, int width, int height, int unc_
 }
 
 
-int ConvertBYR4ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t *buffer, int bayer_format)
+int ConvertBYR4ToPacked_scalar(uint8_t *data, int pitch, int width, int height, uint8_t *buffer, int bayer_format)
 {
 	int row,x;
 
@@ -2324,9 +2361,14 @@ int ConvertBYR4ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 	return 3 * width * 4 * height / 2;
 }
 
+int ConvertBYR4ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t *buffer, int bayer_format)
+{
+	return g_cfhd_simd.convert_byr4_to_packed(data, pitch, width, height, buffer, bayer_format);
+}
+
 
 // Convert the packed 16-bit BAYER RGB to planes of 16-bit RGBA
-void ConvertBYR3ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+void ConvertBYR3ToFrame16s_scalar(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
 {
 	IMAGE *g_image;
 	IMAGE *rg_diff_image;
@@ -2599,6 +2641,11 @@ void ConvertBYR3ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 		// Set the pixel type
 		image->pixel_type[0] = PIXEL_TYPE_16S;
 	}
+}
+
+void ConvertBYR3ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+{
+	g_cfhd_simd.convert_byr3_to_frame16s(data, pitch, frame, buffer);
 }
 
 /*!
@@ -4966,7 +5013,7 @@ void ConvertLowpassRGB444ToRGB48(PIXEL *plane_array[], int pitch_array[],
 	}
 }
 
-void ConvertLowpassRGB444ToRGBA64(PIXEL *plane_array[], int pitch_array[],
+void ConvertLowpassRGB444ToRGBA64_scalar(PIXEL *plane_array[], int pitch_array[],
 								  uint8_t *output_buffer, int output_pitch,
 								  ROI roi, bool inverted, int shift)
 {
@@ -5086,7 +5133,12 @@ void ConvertLowpassRGB444ToRGBA64(PIXEL *plane_array[], int pitch_array[],
 	}
 }
 
-void ConvertLowpassRGB444ToB64A(PIXEL *plane_array[], int pitch_array[],
+void ConvertLowpassRGB444ToRGBA64(PIXEL *plane_array[], int pitch_array[], uint8_t *output_buffer, int output_pitch, ROI roi, bool inverted, int shift)
+{
+	g_cfhd_simd.convert_lowpass_rgb444_to_rgba64(plane_array, pitch_array, output_buffer, output_pitch, roi, inverted, shift);
+}
+
+void ConvertLowpassRGB444ToB64A_scalar(PIXEL *plane_array[], int pitch_array[],
 								uint8_t *output_buffer, int output_pitch,
 								ROI roi, bool inverted, int shift, int num_channels)
 {
@@ -5238,6 +5290,11 @@ void ConvertLowpassRGB444ToB64A(PIXEL *plane_array[], int pitch_array[],
 		// Advance the row pointer into the output buffer
 		argb_row_ptr += output_pitch;
 	}
+}
+
+void ConvertLowpassRGB444ToB64A(PIXEL *plane_array[], int pitch_array[], uint8_t *output_buffer, int output_pitch, ROI roi, bool inverted, int shift, int num_channels)
+{
+	g_cfhd_simd.convert_lowpass_rgb444_to_b64_a(plane_array, pitch_array, output_buffer, output_pitch, roi, inverted, shift, num_channels);
 }
 
 void ConvertLowpassRGB444ToRGB30(PIXEL *plane_array[], int pitch_array[],
@@ -6073,7 +6130,7 @@ void ConvertYUVAFloatToFrame_RGBA4444_16s(uint8_t *data, int pitch, FRAME *frame
 
 
 // Convert the input frame from YUV422 to RGB
-void ConvertLowpass16sToRGBNoIPPFast(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale)
+void ConvertLowpass16sToRGBNoIPPFast_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale)
 {
 	PIXEL *plane[3];
 	int pitch[3];
@@ -6907,6 +6964,11 @@ void ConvertLowpass16sToRGBNoIPPFast(IMAGE *images[], uint8_t *output_buffer, in
 	}
 }
 
+void ConvertLowpass16sToRGBNoIPPFast(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale)
+{
+	g_cfhd_simd.convert_lowpass16s_to_rgb_no_ipp_fast(images, output_buffer, output_width, output_height, output_pitch, format, colorspace, inverted, descale);
+}
+
 // Convert the input frame from YUV422 to RGB
 void ConvertLowpass16sYUVtoRGB48(IMAGE *images[], uint8_t *output_buffer, int output_width,
 								int output_height, int32_t output_pitch, int colorspace,
@@ -7387,7 +7449,7 @@ void ConvertLowpass16sYUVtoRGB48(IMAGE *images[], uint8_t *output_buffer, int ou
 
 
 // Convert the input frame from YUV422 to RGB
-void ConvertLowpass16sRGB48ToRGB(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale, int num_channels)
+void ConvertLowpass16sRGB48ToRGB_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale, int num_channels)
 {
 	PIXEL *plane[CODEC_MAX_CHANNELS];
 	int pitch[CODEC_MAX_CHANNELS];
@@ -7591,6 +7653,11 @@ void ConvertLowpass16sRGB48ToRGB(IMAGE *images[], uint8_t *output_buffer, int ou
 	}
 }
 
+void ConvertLowpass16sRGB48ToRGB(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale, int num_channels)
+{
+	g_cfhd_simd.convert_lowpass16s_rgb48_to_rgb(images, output_buffer, output_width, output_height, output_pitch, format, colorspace, inverted, descale, num_channels);
+}
+
 
 
 // Convert the input frame from YUV422 to RGB
@@ -7785,7 +7852,7 @@ void ConvertLowpass16sBayerToRGB48(IMAGE *images[], uint8_t *output_buffer, int 
 }
 
 // Convert the input frame from YUV422 to RGB
-void ConvertLowpass16sRGBA64ToRGBA64(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int descale, int num_channels, int format)
+void ConvertLowpass16sRGBA64ToRGBA64_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int descale, int num_channels, int format)
 {
 	PIXEL *plane[CODEC_MAX_CHANNELS];
 	int pitch[CODEC_MAX_CHANNELS];
@@ -8119,8 +8186,13 @@ void ConvertLowpass16sRGBA64ToRGBA64(IMAGE *images[], uint8_t *output_buffer, in
 	}
 }
 
+void ConvertLowpass16sRGBA64ToRGBA64(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int descale, int num_channels, int format)
+{
+	g_cfhd_simd.convert_lowpass16s_rgba64_to_rgba64(images, output_buffer, output_width, output_height, output_pitch, descale, num_channels, format);
+}
 
-void ConvertLowpass16sToYUV(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
+
+void ConvertLowpass16sToYUV_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
 							int format, bool inverted)
 {
 	IMAGE *y_image = images[0];
@@ -8377,9 +8449,14 @@ void ConvertLowpass16sToYUV(IMAGE *images[], uint8_t *output_buffer, int output_
 	else assert(0);		// Only support YUYV and UYVY formats
 }
 
+void ConvertLowpass16sToYUV(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted)
+{
+	g_cfhd_simd.convert_lowpass16s_to_yuv(images, output_buffer, output_width, output_height, output_pitch, format, inverted);
+}
+
 
 //TODO DAN04262004 make the routine XMM
-void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
+void ConvertLowpass16sToYUV64_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
 							  int format, bool inverted, int precision)
 {
 	IMAGE *y_image = images[0];
@@ -8605,10 +8682,15 @@ void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int outpu
 	else assert(0);		// Only support YUYV and UYVY formats
 }
 
+void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted, int precision)
+{
+	g_cfhd_simd.convert_lowpass16s_to_yuv64(images, output_buffer, output_width, output_height, output_pitch, format, inverted, precision);
+}
+
 
 //#if BUILD_PROSPECT
 // Convert the lowpass band to rows of unpacked 16-bit YUV
-void ConvertLowpass16sToYR16(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
+void ConvertLowpass16sToYR16_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
 							 int format, bool inverted, int precision)
 {
 	IMAGE *y_image = images[0];
@@ -8775,6 +8857,11 @@ void ConvertLowpass16sToYR16(IMAGE *images[], uint8_t *output_buffer, int output
 		assert(0);		// Only support YR16 format
 	}
 }
+
+void ConvertLowpass16sToYR16(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted, int precision)
+{
+	g_cfhd_simd.convert_lowpass16s_to_yr16(images, output_buffer, output_width, output_height, output_pitch, format, inverted, precision);
+}
 //#endif
 
 
@@ -8792,7 +8879,7 @@ void ConvertLowpass16sToYR16(IMAGE *images[], uint8_t *output_buffer, int output
 #define PRESCALE_CHROMA10	5
 #endif
 
-void ConvertLowpass16s10bitToYUV(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height,
+void ConvertLowpass16s10bitToYUV_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height,
 								 int32_t output_pitch, int format, bool inverted, int lineskip)
 {
 	IMAGE *y_image = images[0];
@@ -8969,9 +9056,14 @@ void ConvertLowpass16s10bitToYUV(IMAGE *images[], uint8_t *output_buffer, int ou
 	else assert(0);		// Only support YUYV and UYVY formats
 }
 
+void ConvertLowpass16s10bitToYUV(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted, int lineskip)
+{
+	g_cfhd_simd.convert_lowpass16s10bit_to_yuv(images, output_buffer, output_width, output_height, output_pitch, format, inverted, lineskip);
+}
+
 
 //#if BUILD_PROSPECT
-void ConvertLowpass16s10bitToV210(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height,
+void ConvertLowpass16s10bitToV210_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height,
 								  int32_t output_pitch, int format, bool inverted)
 {
 	// Note: This routine swaps the chroma values
@@ -9121,6 +9213,11 @@ void ConvertLowpass16s10bitToV210(IMAGE *images[], uint8_t *output_buffer, int o
 		////_mm_empty();		// Clear the mmx register state
 	}
 	else assert(0);		// Only support V210 format
+}
+
+void ConvertLowpass16s10bitToV210(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted)
+{
+	g_cfhd_simd.convert_lowpass16s10bit_to_v210(images, output_buffer, output_width, output_height, output_pitch, format, inverted);
 }
 //#endif
 
@@ -9532,6 +9629,7 @@ void ConvertQuickTimeBGRAToFrame16s(uint8_t *bgra, int pitch, FRAME *frame, uint
 
 	//_mm_empty();	// Clear the mmx register state
 }
+
 #endif
 /*!
 	@brief Convert the Avid 2.8 packed format to planes of 10-bit unsigned pixels

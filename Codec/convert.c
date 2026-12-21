@@ -22,6 +22,7 @@
 #include "stdint.h"			// Use a local copy until this file is available on Windows
 
 #include "config.h"
+#include "cfhd_simd.h"
 #include "timing.h"
 
 #ifndef DEBUG
@@ -1001,6 +1002,7 @@ void ConvertV210RowToPackedYUV(uint8_t *input, uint8_t *output, int length, uint
 		*(output_ptr++) = SATURATE_8U(v);
 	}
 }
+
 #endif
 //#endif
 
@@ -1174,7 +1176,7 @@ void ConvertYUVRowToV210(uint8_t *input, uint8_t *output, int length)
 
 //#if BUILD_PROSPECT
 // Convert one row of 16-bit YUV values to 10-bit YUV padded to 32 bits
-void ConvertYUV16sRowToV210(PIXEL *input, uint8_t *output, int frame_width)
+void ConvertYUV16sRowToV210_scalar(PIXEL *input, uint8_t *output, int frame_width)
 {
 	PIXEL *input_ptr = input;
 	uint32_t *v210_output_ptr = (uint32_t *)output;
@@ -1240,12 +1242,17 @@ void ConvertYUV16sRowToV210(PIXEL *input, uint8_t *output, int frame_width)
 		*(v210_output_ptr++) = yuv;
 	}
 }
+
+void ConvertYUV16sRowToV210(PIXEL *input, uint8_t *output, int frame_width)
+{
+	g_cfhd_simd.convert_yuv16s_row_to_v210(input, output, frame_width);
+}
 //#endif
 
 
 //#if BUILD_PROSPECT
 // Convert one row of 16-bit luma and chroma to packed 8-bit YUV
-void ConvertYUV16uRowToYUV(PIXEL16U *y_input, PIXEL16U *u_input, PIXEL16U *v_input, uint8_t *yuv_output, int length)
+void ConvertYUV16uRowToYUV_scalar(PIXEL16U *y_input, PIXEL16U *u_input, PIXEL16U *v_input, uint8_t *yuv_output, int length)
 {
 	// Note: This routine swaps the chroma values
 	PIXEL16U *y_input_ptr = y_input;
@@ -1263,12 +1270,17 @@ void ConvertYUV16uRowToYUV(PIXEL16U *y_input, PIXEL16U *u_input, PIXEL16U *v_inp
 
 	// Need to handle the rest of the conversion outside of the fast loop
 }
+
+void ConvertYUV16uRowToYUV(PIXEL16U *y_input, PIXEL16U *u_input, PIXEL16U *v_input, uint8_t *yuv_output, int length)
+{
+	g_cfhd_simd.convert_yuv16u_row_to_yuv(y_input, u_input, v_input, yuv_output, length);
+}
 //#endif
 
 
 //#if BUILD_PROSPECT
 // Convert one row of 16-bit YUV values to 10-bit YUV padded to 32 bits
-void ConvertYUV16uRowToV210(PIXEL16U *y_input, PIXEL16U *u_input, PIXEL16U *v_input, uint32_t *output, int length)
+void ConvertYUV16uRowToV210_scalar(PIXEL16U *y_input, PIXEL16U *u_input, PIXEL16U *v_input, uint32_t *output, int length)
 {
 	// Note: This routine swaps the chroma values
 	PIXEL16U *y_input_ptr = y_input;
@@ -1321,6 +1333,11 @@ void ConvertYUV16uRowToV210(PIXEL16U *y_input, PIXEL16U *u_input, PIXEL16U *v_in
 		yuv = (y2 << V210_VALUE3_SHIFT) | (v1 << V210_VALUE2_SHIFT) | (y1 << V210_VALUE1_SHIFT);
 		*(v210_output_ptr++) = yuv;
 	}
+}
+
+void ConvertYUV16uRowToV210(PIXEL16U *y_input, PIXEL16U *u_input, PIXEL16U *v_input, uint32_t *output, int length)
+{
+	g_cfhd_simd.convert_yuv16u_row_to_v210(y_input, u_input, v_input, output, length);
 }
 //#endif
 
@@ -1489,7 +1506,7 @@ void ConvertYUV16sRowToYU64(PIXEL *input, uint8_t *output, int length)
 
 //#if BUILD_PROSPECT
 // Convert one row of 10-bit YUV padded to three channels of 16-bit YUV
-void ConvertV210RowToPlanar16s(uint8_t *input, int length, PIXEL *y_output, PIXEL *u_output, PIXEL *v_output)
+void ConvertV210RowToPlanar16s_scalar(uint8_t *input, int length, PIXEL *y_output, PIXEL *u_output, PIXEL *v_output)
 {
 	// Note: This routine swaps the chroma values
 
@@ -1636,6 +1653,11 @@ void ConvertV210RowToPlanar16s(uint8_t *input, int length, PIXEL *y_output, PIXE
 		}
 	}
 }
+
+void ConvertV210RowToPlanar16s(uint8_t *input, int length, PIXEL *y_output, PIXEL *u_output, PIXEL *v_output)
+{
+	g_cfhd_simd.convert_v210_row_to_planar16s(input, length, y_output, u_output, v_output);
+}
 //#endif
 
 
@@ -1669,7 +1691,7 @@ void ConvertRGB24ToV210(uint8_t *data, int width, int height, int pitch, uint8_t
 
 
 // Unpack the row of pixel values for the specified channel
-void UnpackRowYUV16s(uint8_t *input, PIXEL *output, int width, int channel, 
+void UnpackRowYUV16s_scalar(uint8_t *input, PIXEL *output, int width, int channel, 
 					 int format, int shift, int limit_yuv, int conv_601_709) 
 {
 	// Compute the length of the input row (in bytes) from the output width
@@ -1924,9 +1946,14 @@ void UnpackRowYUV16s(uint8_t *input, PIXEL *output, int width, int channel,
 	}
 }
 
+void UnpackRowYUV16s(uint8_t *input, PIXEL *output, int width, int channel, int format, int shift, int limit_yuv, int conv_601_709)
+{
+	g_cfhd_simd.unpack_row_yuv16s(input, output, width, channel, format, shift, limit_yuv, conv_601_709);
+}
 
 
-void UnpackYUVRow16s(uint8_t *input, int width, PIXEL *output[3])
+
+void UnpackYUVRow16s_scalar(uint8_t *input, int width, PIXEL *output[3])
 {
 	// The chroma values are swapped during unpacking
 	PIXEL *y_output = output[0];
@@ -1954,6 +1981,11 @@ void UnpackYUVRow16s(uint8_t *input, int width, PIXEL *output[3])
 		u_output[column/4] = input[column + 3];
 		v_output[column/4] = input[column + 1];
 	}
+}
+
+void UnpackYUVRow16s(uint8_t *input, int width, PIXEL *output[3])
+{
+	g_cfhd_simd.unpack_yuv_row16s(input, width, output);
 }
 
 
@@ -2062,7 +2094,7 @@ void ConvertPlanarGRBAToPlanarRGBA(PIXEL *dstline, PIXEL *srcline, int frame_wid
 }
 
 
-void ConvertPlanarRGB16uToPackedB64A(PIXEL *planar_output[], int planar_pitch[], ROI strip,
+void ConvertPlanarRGB16uToPackedB64A_scalar(PIXEL *planar_output[], int planar_pitch[], ROI strip,
 									 uint8_t *output, int output_pitch, int frame_width)
 {
 	int width = strip.width;
@@ -2113,7 +2145,12 @@ void ConvertPlanarRGB16uToPackedB64A(PIXEL *planar_output[], int planar_pitch[],
 	}
 }
 
-void ConvertPlanarRGB16uToPackedRGB32(PIXEL *planar_output[], int planar_pitch[], ROI strip,
+void ConvertPlanarRGB16uToPackedB64A(PIXEL *planar_output[], int planar_pitch[], ROI strip, uint8_t *output, int output_pitch, int frame_width)
+{
+	g_cfhd_simd.convert_planar_rgb16u_to_packed_b64_a(planar_output, planar_pitch, strip, output, output_pitch, frame_width);
+}
+
+void ConvertPlanarRGB16uToPackedRGB32_scalar(PIXEL *planar_output[], int planar_pitch[], ROI strip,
 									  uint8_t *output, int output_pitch, int frame_width,
 									  int shift, int num_channels)
 {
@@ -2260,8 +2297,13 @@ void ConvertPlanarRGB16uToPackedRGB32(PIXEL *planar_output[], int planar_pitch[]
 	}
 }
 
+void ConvertPlanarRGB16uToPackedRGB32(PIXEL *planar_output[], int planar_pitch[], ROI strip, uint8_t *output, int output_pitch, int frame_width, int shift, int num_channels)
+{
+	g_cfhd_simd.convert_planar_rgb16u_to_packed_rgb32(planar_output, planar_pitch, strip, output, output_pitch, frame_width, shift, num_channels);
+}
 
-void ConvertPlanarRGB16uToPackedRGB24(PIXEL *planar_output[], int planar_pitch[], ROI strip,
+
+void ConvertPlanarRGB16uToPackedRGB24_scalar(PIXEL *planar_output[], int planar_pitch[], ROI strip,
 									  uint8_t *output, int output_pitch, int frame_width, int shift)
 {
 	int width = strip.width;
@@ -2357,6 +2399,11 @@ void ConvertPlanarRGB16uToPackedRGB24(PIXEL *planar_output[], int planar_pitch[]
 	}
 }
 
+void ConvertPlanarRGB16uToPackedRGB24(PIXEL *planar_output[], int planar_pitch[], ROI strip, uint8_t *output, int output_pitch, int frame_width, int shift)
+{
+	g_cfhd_simd.convert_planar_rgb16u_to_packed_rgb24(planar_output, planar_pitch, strip, output, output_pitch, frame_width, shift);
+}
+
 void ConvertPlanarRGB16uToPackedRGB48(PIXEL *planar_output[], int planar_pitch[], ROI strip,
 									  uint8_t *output_buffer, int output_pitch, int frame_width)
 {
@@ -2425,7 +2472,7 @@ void ConvertPlanarRGB16uToPackedRGB48(PIXEL *planar_output[], int planar_pitch[]
 
 
 
-void ConvertPlanarRGB16uToPackedRGBA64(PIXEL *planar_output[], int planar_pitch[], ROI strip,
+void ConvertPlanarRGB16uToPackedRGBA64_scalar(PIXEL *planar_output[], int planar_pitch[], ROI strip,
 									  uint8_t *output_buffer, int output_pitch, int frame_width)
 {
 	uint8_t *r_row_ptr = (uint8_t *)planar_output[1];
@@ -2519,8 +2566,13 @@ void ConvertPlanarRGB16uToPackedRGBA64(PIXEL *planar_output[], int planar_pitch[
 	}
 }
 
+void ConvertPlanarRGB16uToPackedRGBA64(PIXEL *planar_output[], int planar_pitch[], ROI strip, uint8_t *output_buffer, int output_pitch, int frame_width)
+{
+	g_cfhd_simd.convert_planar_rgb16u_to_packed_rgba64(planar_output, planar_pitch, strip, output_buffer, output_pitch, frame_width);
+}
 
-void ConvertPlanarRGB16uToPackedRGB30(PIXEL *planar_output[], int planar_pitch[], ROI strip,
+
+void ConvertPlanarRGB16uToPackedRGB30_scalar(PIXEL *planar_output[], int planar_pitch[], ROI strip,
 									  uint8_t *output_buffer, int output_pitch, int frame_width,
 									  int format, int colorspace)
 {
@@ -2577,6 +2629,11 @@ void ConvertPlanarRGB16uToPackedRGB30(PIXEL *planar_output[], int planar_pitch[]
 		// Advance the output row pointer
 		output_row_ptr += output_pitch;
 	}
+}
+
+void ConvertPlanarRGB16uToPackedRGB30(PIXEL *planar_output[], int planar_pitch[], ROI strip, uint8_t *output_buffer, int output_pitch, int frame_width, int format, int colorspace)
+{
+	g_cfhd_simd.convert_planar_rgb16u_to_packed_rgb30(planar_output, planar_pitch, strip, output_buffer, output_pitch, frame_width, format, colorspace);
 }
 
 // Adapted from InvertHorizontalStripRGB16sToPackedYUV8u
@@ -3986,7 +4043,7 @@ void ConvertRGB2YUVStripPlanarToPacked(uint8_t *planar_output[], int planar_pitc
 
 
 //#if BUILD_PROSPECT
-void ConvertYUVStripPlanar16uToPacked(PIXEL16U *planar_output[], int planar_pitch[], ROI strip,
+void ConvertYUVStripPlanar16uToPacked_scalar(PIXEL16U *planar_output[], int planar_pitch[], ROI strip,
 									  PIXEL16U *output, int output_pitch, int frame_width, int format)
 {
 	int width = strip.width;
@@ -4042,6 +4099,11 @@ void ConvertYUVStripPlanar16uToPacked(PIXEL16U *planar_output[], int planar_pitc
 		v_row_ptr += v_pitch;
 		output_row_ptr += output_pitch;
 	}
+}
+
+void ConvertYUVStripPlanar16uToPacked(PIXEL16U *planar_output[], int planar_pitch[], ROI strip, PIXEL16U *output, int output_pitch, int frame_width, int format)
+{
+	g_cfhd_simd.convert_yuv_strip_planar16u_to_packed(planar_output, planar_pitch, strip, output, output_pitch, frame_width, format);
 }
 //#endif
 
@@ -4553,7 +4615,7 @@ void ConvertRow16uToDitheredRGB(DECODER *decoder, uint8_t *planar_output[], int 
 	}
 }
 
-void ConvertCGRGBtoVSRGB(PIXEL *sptr, int width, int whitebitdepth, int flags)
+void ConvertCGRGBtoVSRGB_scalar(PIXEL *sptr, int width, int whitebitdepth, int flags)
 {
 	int i=0;
 
@@ -4585,6 +4647,11 @@ void ConvertCGRGBtoVSRGB(PIXEL *sptr, int width, int whitebitdepth, int flags)
 			*sptr++ = val;
 		}
 	}
+}
+
+void ConvertCGRGBtoVSRGB(PIXEL *sptr, int width, int whitebitdepth, int flags)
+{
+	g_cfhd_simd.convert_cgrg_bto_vsrgb(sptr, width, whitebitdepth, flags);
 }
 
 
@@ -4658,7 +4725,7 @@ void ConvertCGRGBAtoVSRGBA(PIXEL *sptr, int width, int whitebitdepth, int flags)
 	}
 }
 
-void ConvertYUVRow16uToBGRA64(uint8_t *planar_output[], int planar_pitch[], ROI roi,
+void ConvertYUVRow16uToBGRA64_scalar(uint8_t *planar_output[], int planar_pitch[], ROI roi,
 						   uint8_t *output_buffer, int output_width, int output_pitch,
 						   int format, int colorspace, int *whitebitdepth, int *ret_flags)
 {
@@ -5002,12 +5069,17 @@ void ConvertYUVRow16uToBGRA64(uint8_t *planar_output[], int planar_pitch[], ROI 
 	}
 }
 
+void ConvertYUVRow16uToBGRA64(uint8_t *planar_output[], int planar_pitch[], ROI roi, uint8_t *output_buffer, int output_width, int output_pitch, int format, int colorspace, int *whitebitdepth, int *ret_flags)
+{
+	g_cfhd_simd.convert_yuv_row16u_to_bgra64(planar_output, planar_pitch, roi, output_buffer, output_width, output_pitch, format, colorspace, whitebitdepth, ret_flags);
+}
 
 
 
 
 
-void ConvertYUVRow16uToYUV444(uint8_t *planar_output[], int planar_pitch[], ROI roi,
+
+void ConvertYUVRow16uToYUV444_scalar(uint8_t *planar_output[], int planar_pitch[], ROI roi,
 						   uint8_t *output_buffer, int output_width, int output_pitch,
 						   int format)
 {
@@ -5050,6 +5122,11 @@ void ConvertYUVRow16uToYUV444(uint8_t *planar_output[], int planar_pitch[], ROI 
 			output_row_ptr += output_pitch;
 		}
 	}
+}
+
+void ConvertYUVRow16uToYUV444(uint8_t *planar_output[], int planar_pitch[], ROI roi, uint8_t *output_buffer, int output_width, int output_pitch, int format)
+{
+	g_cfhd_simd.convert_yuv_row16u_to_yuv444(planar_output, planar_pitch, roi, output_buffer, output_width, output_pitch, format);
 }
 
 
@@ -5574,7 +5651,7 @@ void ConvertPlanarYUVToYU64(PIXEL *planar_output[], int planar_pitch[], ROI roi,
 
 
 
-void ConvertPlanarYUVToYR16(PIXEL *planar_output[], int planar_pitch[], ROI roi,
+void ConvertPlanarYUVToYR16_scalar(PIXEL *planar_output[], int planar_pitch[], ROI roi,
 							uint8_t *output_buffer, int output_width, int output_pitch,
 							int format, int colorspace, bool inverted, int precision)
 {
@@ -5686,6 +5763,11 @@ void ConvertPlanarYUVToYR16(PIXEL *planar_output[], int planar_pitch[], ROI roi,
 		v_row_ptr += v_pitch;
 		output_row_ptr += output_pitch;
 	}
+}
+
+void ConvertPlanarYUVToYR16(PIXEL *planar_output[], int planar_pitch[], ROI roi, uint8_t *output_buffer, int output_width, int output_pitch, int format, int colorspace, bool inverted, int precision)
+{
+	g_cfhd_simd.convert_planar_yuv_to_yr16(planar_output, planar_pitch, roi, output_buffer, output_width, output_pitch, format, colorspace, inverted, precision);
 }
 
 
@@ -5822,7 +5904,7 @@ void ConvertRGB24RowToYUV(uint8_t *input, uint8_t *output, int length)
 
 
 // Pack one row of 16-bit unpacked luma and chroma into 8-bit luma and chroma (4:2:2 sampling)
-void ConvertUnpacked16sRowToPacked8u(PIXEL **channel_row_ptr, int num_channels,
+void ConvertUnpacked16sRowToPacked8u_scalar(PIXEL **channel_row_ptr, int num_channels,
 									 uint8_t *output_ptr, int length, int format)
 {
 	// Note: This routine swaps the chroma values
@@ -5862,6 +5944,11 @@ void ConvertUnpacked16sRowToPacked8u(PIXEL **channel_row_ptr, int num_channels,
 			*(yuv_output_ptr++) = SATURATE_8U(v);
 		}
 	}
+}
+
+void ConvertUnpacked16sRowToPacked8u(PIXEL **channel_row_ptr, int num_channels, uint8_t *output_ptr, int length, int format)
+{
+	g_cfhd_simd.convert_unpacked16s_row_to_packed8u(channel_row_ptr, num_channels, output_ptr, length, format);
 }
 
 
@@ -6440,7 +6527,7 @@ void ConvertUnpacked16sRowToRGB32(PIXEL **channel_row_ptr, int num_channels,
 
 #endif
 
-void ConvertUnpacked16sRowToYU64(PIXEL **input, int num_channels, uint8_t *output, int width,
+void ConvertUnpacked16sRowToYU64_scalar(PIXEL **input, int num_channels, uint8_t *output, int width,
 								 const int descale, int precision, int format)
 {
 	// Note: This routine does not swap the chroma values
@@ -6508,7 +6595,12 @@ void ConvertUnpacked16sRowToYU64(PIXEL **input, int num_channels, uint8_t *outpu
 	}
 }
 
-void ConvertUnpacked16sRowToB64A(PIXEL **input_plane, int num_channels,
+void ConvertUnpacked16sRowToYU64(PIXEL **input, int num_channels, uint8_t *output, int width, const int descale, int precision, int format)
+{
+	g_cfhd_simd.convert_unpacked16s_row_to_yu64(input, num_channels, output, width, descale, precision, format);
+}
+
+void ConvertUnpacked16sRowToB64A_scalar(PIXEL **input_plane, int num_channels,
 								 uint8_t *output, int width,
 								 const int descale, int precision)
 {
@@ -6584,6 +6676,11 @@ void ConvertUnpacked16sRowToB64A(PIXEL **input_plane, int num_channels,
 		*(argb_output_ptr++) = g;
 		*(argb_output_ptr++) = b;
 	}
+}
+
+void ConvertUnpacked16sRowToB64A(PIXEL **input_plane, int num_channels, uint8_t *output, int width, const int descale, int precision)
+{
+	g_cfhd_simd.convert_unpacked16s_row_to_b64_a(input_plane, num_channels, output, width, descale, precision);
 }
 
 
@@ -6919,7 +7016,7 @@ void ConvertUnpackedYUV16sRowToRGB48(PIXEL **input_plane, int num_channels,
 }
 
 
-void ConvertUnpacked16sRowToRGB30(PIXEL **input_plane, int num_channels,
+void ConvertUnpacked16sRowToRGB30_scalar(PIXEL **input_plane, int num_channels,
 								 uint8_t *output, int width,
 								 const int descale, int precision, int format, int colorspace)
 {
@@ -7019,8 +7116,13 @@ void ConvertUnpacked16sRowToRGB30(PIXEL **input_plane, int num_channels,
 	}
 }
 
+void ConvertUnpacked16sRowToRGB30(PIXEL **input_plane, int num_channels, uint8_t *output, int width, const int descale, int precision, int format, int colorspace)
+{
+	g_cfhd_simd.convert_unpacked16s_row_to_rgb30(input_plane, num_channels, output, width, descale, precision, format, colorspace);
+}
 
-void ConvertUnpacked16sRowToRGBA64(PIXEL **input_plane, int num_channels,
+
+void ConvertUnpacked16sRowToRGBA64_scalar(PIXEL **input_plane, int num_channels,
 								 uint8_t *output, int width,
 								 const int descale, int precision)
 {
@@ -7115,6 +7217,11 @@ void ConvertUnpacked16sRowToRGBA64(PIXEL **input_plane, int num_channels,
 	}
 }
 
+void ConvertUnpacked16sRowToRGBA64(PIXEL **input_plane, int num_channels, uint8_t *output, int width, const int descale, int precision)
+{
+	g_cfhd_simd.convert_unpacked16s_row_to_rgba64(input_plane, num_channels, output, width, descale, precision);
+}
+
 void ConvertUnpacked16sRowToRGB48(PIXEL **input_plane, int num_channels,
 								 uint8_t *output, int width,
 								 const int descale, int precision)
@@ -7171,7 +7278,7 @@ void ConvertUnpacked16sRowToRGB48(PIXEL **input_plane, int num_channels,
 
 // Used in RT YUYV playback
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed YUV pixels
-void ConvertRGB2YUV(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
+void ConvertRGB2YUV_scalar(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 					int pitchr, int pitchg, int pitchb,
 					uint8_t *output_image,		// Row of reconstructed results
 					int output_pitch,		// Distance between rows in bytes
@@ -7304,8 +7411,13 @@ void ConvertRGB2YUV(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 	}
 }
 
+void ConvertRGB2YUV(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, int pitchr, int pitchg, int pitchb, uint8_t *output_image, int output_pitch, int width, int height, int precision, int color_space, int format)
+{
+	g_cfhd_simd.convert_rgb2_yuv(rlineptr, glineptr, blineptr, pitchr, pitchg, pitchb, output_image, output_pitch, width, height, precision, color_space, format);
+}
+
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed UYVY pixels
-void ConvertRGB2UYVY(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
+void ConvertRGB2UYVY_scalar(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 					 int pitchr, int pitchg, int pitchb,
 					 uint8_t *output_image,		// Row of reconstructed results
 					 int output_pitch,			// Distance between rows in bytes
@@ -7439,7 +7551,12 @@ void ConvertRGB2UYVY(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 	}
 }
 
-void ConvertRGBA48toRGB32(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, PIXEL *alineptr,
+void ConvertRGB2UYVY(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, int pitchr, int pitchg, int pitchb, uint8_t *output_image, int output_pitch, int width, int height, int precision, int color_space, int format)
+{
+	g_cfhd_simd.convert_rgb2_uyvy(rlineptr, glineptr, blineptr, pitchr, pitchg, pitchb, output_image, output_pitch, width, height, precision, color_space, format);
+}
+
+void ConvertRGBA48toRGB32_scalar(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, PIXEL *alineptr,
 					int input_pitch,
 					uint8_t *output_image,		// Row of reconstructed results
 					int output_pitch,		// Distance between rows in bytes
@@ -7510,7 +7627,12 @@ void ConvertRGBA48toRGB32(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, PIX
 	}
 }
 
-void ConvertRGB48toRGB24(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
+void ConvertRGBA48toRGB32(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, PIXEL *alineptr, int input_pitch, uint8_t *output_image, int output_pitch, int width, int height, int precision, int color_space, int num_channels)
+{
+	g_cfhd_simd.convert_rgba48to_rgb32(rlineptr, glineptr, blineptr, alineptr, input_pitch, output_image, output_pitch, width, height, precision, color_space, num_channels);
+}
+
+void ConvertRGB48toRGB24_scalar(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 					int pitchr, int pitchg, int pitchb,
 					uint8_t *output_image,		// Row of reconstructed results
 					int output_pitch,		// Distance between rows in bytes
@@ -7578,6 +7700,11 @@ void ConvertRGB48toRGB24(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 		outbyteptr = (unsigned char *)outputline;
 
 	}
+}
+
+void ConvertRGB48toRGB24(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, int pitchr, int pitchg, int pitchb, uint8_t *output_image, int output_pitch, int width, int height, int precision, int color_space)
+{
+	g_cfhd_simd.convert_rgb48to_rgb24(rlineptr, glineptr, blineptr, pitchr, pitchg, pitchb, output_image, output_pitch, width, height, precision, color_space);
 }
 
 /*!
@@ -8184,7 +8311,7 @@ void ConvertCbYCrY_16bit_10_6ToRow16u(DECODER *decoder,
 	}
 }
 
-void ConvertYUV16ToCbYCrY_8bit(DECODER *decoder,
+void ConvertYUV16ToCbYCrY_8bit_scalar(DECODER *decoder,
 								int width,
 								int height,
 								int linenum,
@@ -8268,6 +8395,11 @@ void ConvertYUV16ToCbYCrY_8bit(DECODER *decoder,
 		output_row_ptr += output_row_pitch;
 	}
 
+}
+
+void ConvertYUV16ToCbYCrY_8bit(DECODER *decoder, int width, int height, int linenum, PIXEL16U *input, uint8_t *output, int pitch, int format, int whitepoint, int flags, int rgb2yuv[3][4], int yoffset)
+{
+	g_cfhd_simd.convert_yuv16_to_cb_y_cr_y_8bit(decoder, width, height, linenum, input, output, pitch, format, whitepoint, flags, rgb2yuv, yoffset);
 }
 
 void ConvertCbYCrY_8bitToRow16u(DECODER *decoder,

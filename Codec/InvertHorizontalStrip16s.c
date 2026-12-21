@@ -19,6 +19,7 @@
 *
 */
 #include "config.h"
+#include "cfhd_simd.h"
 #include "timing.h"
 
 #ifndef DEBUG
@@ -94,7 +95,7 @@ extern FILE *logfile;
 
 
 // Apply the inverse horizontal transform to reconstruct a strip of rows
-void InvertHorizontalStrip16s(PIXEL *lowpass_band,	// Horizontal lowpass coefficients
+void InvertHorizontalStrip16s_scalar(PIXEL *lowpass_band,	// Horizontal lowpass coefficients
 							  int lowpass_pitch,	// Distance between rows in bytes
 							  PIXEL *highpass_band,	// Horizontal highpass coefficients
 							  int highpass_pitch,	// Distance between rows in bytes
@@ -270,11 +271,16 @@ void InvertHorizontalStrip16s(PIXEL *lowpass_band,	// Horizontal lowpass coeffic
 	}
 }
 
+void InvertHorizontalStrip16s(PIXEL *lowpass_band, int lowpass_pitch, PIXEL *highpass_band, int highpass_pitch, PIXEL *output_image, int output_pitch, ROI roi)
+{
+	g_cfhd_simd.invert_horizontal_strip16s(lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi);
+}
+
 
 
 
 // Apply the inverse horizontal transform to reconstruct a strip of rows
-void InvertHorizontalStrip16s10bitLimit(PIXEL *lowpass_band,	// Horizontal lowpass coefficients
+void InvertHorizontalStrip16s10bitLimit_scalar(PIXEL *lowpass_band,	// Horizontal lowpass coefficients
 							  int lowpass_pitch,	// Distance between rows in bytes
 							  PIXEL *highpass_band,	// Horizontal highpass coefficients
 							  int highpass_pitch,	// Distance between rows in bytes
@@ -462,6 +468,11 @@ void InvertHorizontalStrip16s10bitLimit(PIXEL *lowpass_band,	// Horizontal lowpa
 	}
 }
 
+void InvertHorizontalStrip16s10bitLimit(PIXEL *lowpass_band, int lowpass_pitch, PIXEL *highpass_band, int highpass_pitch, PIXEL *output_image, int output_pitch, ROI roi)
+{
+	g_cfhd_simd.invert_horizontal_strip16s10bit_limit(lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi);
+}
+
 
 
 
@@ -472,7 +483,7 @@ void InvertHorizontalStrip16s10bitLimit(PIXEL *lowpass_band,	// Horizontal lowpa
 
 
 // Apply the inverse horizontal transform to reconstruct a strip of rows
-void InvertHorizontalStripDescale16s(PIXEL *lowpass_band, int lowpass_pitch,
+void InvertHorizontalStripDescale16s_scalar(PIXEL *lowpass_band, int lowpass_pitch,
 									 PIXEL *highpass_band, int highpass_pitch,
 									 PIXEL *output_image, int output_pitch,
 									 ROI roi, int descale)
@@ -673,6 +684,11 @@ void InvertHorizontalStripDescale16s(PIXEL *lowpass_band, int lowpass_pitch,
 	}
 }
 
+void InvertHorizontalStripDescale16s(PIXEL *lowpass_band, int lowpass_pitch, PIXEL *highpass_band, int highpass_pitch, PIXEL *output_image, int output_pitch, ROI roi, int descale)
+{
+	g_cfhd_simd.invert_horizontal_strip_descale16s(lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, descale);
+}
+
 
 
 
@@ -681,7 +697,7 @@ void InvertHorizontalStripDescale16s(PIXEL *lowpass_band, int lowpass_pitch,
 
 
 // Apply the inverse horizontal transform to reconstruct a strip of rows
-void InvertHorizontalStrip1x16s(PIXEL *lowpass_band, int lowpass_pitch,
+void InvertHorizontalStrip1x16s_scalar(PIXEL *lowpass_band, int lowpass_pitch,
 								PIXEL *highpass_band, int highpass_pitch,
 								PIXEL *output_image, int output_pitch,
 								ROI roi)
@@ -851,6 +867,11 @@ void InvertHorizontalStrip1x16s(PIXEL *lowpass_band, int lowpass_pitch,
 		highpass += highpass_pitch;
 		output += output_pitch;
 	}
+}
+
+void InvertHorizontalStrip1x16s(PIXEL *lowpass_band, int lowpass_pitch, PIXEL *highpass_band, int highpass_pitch, PIXEL *output_image, int output_pitch, ROI roi)
+{
+	g_cfhd_simd.invert_horizontal_strip1x16s(lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi);
 }
 
 #if 0
@@ -1023,6 +1044,7 @@ void InvertHorizontalStripScaled16s(PIXEL *lowpass_band,	// Horizontal lowpass c
 
 	//_mm_empty();	// Clear the mmx register state
 }
+
 #endif
 
 
@@ -1032,7 +1054,7 @@ void InvertHorizontalStripScaled16s(PIXEL *lowpass_band,	// Horizontal lowpass c
 
 
 // Apply the inverse horizontal transform to reconstruct a strip of prescaled rows
-void InvertHorizontalStripPrescaled16s(PIXEL *lowpass_band,		// Horizontal lowpass coefficients
+void InvertHorizontalStripPrescaled16s_scalar(PIXEL *lowpass_band,		// Horizontal lowpass coefficients
 									   int lowpass_pitch,		// Distance between rows in bytes
 									   PIXEL *highpass_band,	// Horizontal highpass coefficients
 									   int highpass_pitch,		// Distance between rows in bytes
@@ -1231,10 +1253,15 @@ void InvertHorizontalStripPrescaled16s(PIXEL *lowpass_band,		// Horizontal lowpa
 	}
 }
 
+void InvertHorizontalStripPrescaled16s(PIXEL *lowpass_band, int lowpass_pitch, PIXEL *highpass_band, int highpass_pitch, PIXEL *output_image, int output_pitch, ROI roi)
+{
+	g_cfhd_simd.invert_horizontal_strip_prescaled16s(lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi);
+}
+
 
 
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed YUV pixels
-void InvertHorizontalStrip16sToYUYV(PIXEL *lowpass_band[],	// Horizontal lowpass coefficients
+void InvertHorizontalStrip16sToYUYV_scalar(PIXEL *lowpass_band[],	// Horizontal lowpass coefficients
 									int lowpass_pitch[],	// Distance between rows in bytes
 									PIXEL *highpass_band[],	// Horizontal highpass coefficients
 									int highpass_pitch[],	// Distance between rows in bytes
@@ -1763,8 +1790,13 @@ void InvertHorizontalStrip16sToYUYV(PIXEL *lowpass_band[],	// Horizontal lowpass
 	}
 }
 
+void InvertHorizontalStrip16sToYUYV(PIXEL *lowpass_band[], int lowpass_pitch[], PIXEL *highpass_band[], int highpass_pitch[], uint8_t *output_image, int output_pitch, ROI roi, int precision)
+{
+	g_cfhd_simd.invert_horizontal_strip16s_to_yuyv(lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision);
+}
+
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed UYVY
-void InvertHorizontalStrip16sToUYVY(PIXEL *lowpass_band[],	// Horizontal lowpass coefficients
+void InvertHorizontalStrip16sToUYVY_scalar(PIXEL *lowpass_band[],	// Horizontal lowpass coefficients
 									int lowpass_pitch[],	// Distance between rows in bytes
 									PIXEL *highpass_band[],	// Horizontal highpass coefficients
 									int highpass_pitch[],	// Distance between rows in bytes
@@ -2290,6 +2322,11 @@ void InvertHorizontalStrip16sToUYVY(PIXEL *lowpass_band[],	// Horizontal lowpass
 	}
 }
 
+void InvertHorizontalStrip16sToUYVY(PIXEL *lowpass_band[], int lowpass_pitch[], PIXEL *highpass_band[], int highpass_pitch[], uint8_t *output_image, int output_pitch, ROI roi, int precision)
+{
+	g_cfhd_simd.invert_horizontal_strip16s_to_uyvy(lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision);
+}
+
 
 void HalfHorizontalStrip16sToYUYV(PIXEL *lowpass_band[],	// Horizontal lowpass coefficients
 									int lowpass_pitch[],	// Distance between rows in bytes
@@ -2593,7 +2630,7 @@ void InvertHorizontalYUVStrip16sToYUVOutput(HorizontalFilterParams)
 
 // Used in RT YUYV playback
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed YUV pixels
-void InvertHorizontalStrip16sToBayerYUV(HorizontalFilterParams)
+void InvertHorizontalStrip16sToBayerYUV_scalar(HorizontalFilterParams)
 {
 	int num_channels = CODEC_NUM_CHANNELS;
 	int height = roi.height;
@@ -3372,11 +3409,16 @@ void InvertHorizontalStrip16sToBayerYUV(HorizontalFilterParams)
 	}
 }
 
+void InvertHorizontalStrip16sToBayerYUV(HorizontalFilterParams)
+{
+	g_cfhd_simd.invert_horizontal_strip16s_to_bayer_yuv(decoder, thread_index, lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision, format);
+}
+
 
 
 // Used in RT YUYV playback
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed YUV pixels
-void InvertHorizontalStrip16sRGB2YUV(HorizontalFilterParams)
+void InvertHorizontalStrip16sRGB2YUV_scalar(HorizontalFilterParams)
 {
 	int num_channels = CODEC_NUM_CHANNELS;
 	int height = roi.height;
@@ -4074,8 +4116,13 @@ void InvertHorizontalStrip16sRGB2YUV(HorizontalFilterParams)
 	}
 }
 
+void InvertHorizontalStrip16sRGB2YUV(HorizontalFilterParams)
+{
+	g_cfhd_simd.invert_horizontal_strip16s_rgb2_yuv(decoder, thread_index, lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision, format);
+}
 
-void InvertHorizontalStrip16sRGBA2YUVA(HorizontalFilterParams)
+
+void InvertHorizontalStrip16sRGBA2YUVA_scalar(HorizontalFilterParams)
 {
 	int num_channels = CODEC_MAX_CHANNELS; // need alpha
 	int height = roi.height;
@@ -4913,10 +4960,15 @@ void InvertHorizontalStrip16sRGBA2YUVA(HorizontalFilterParams)
 	}
 }
 
+void InvertHorizontalStrip16sRGBA2YUVA(HorizontalFilterParams)
+{
+	g_cfhd_simd.invert_horizontal_strip16s_rgba2_yuva(decoder, thread_index, lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision, format);
+}
+
 
 // Used in RT YR16 playback
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed YUV pixels
-void InvertHorizontalStrip16sRGB2YR16(HorizontalFilterParams)
+void InvertHorizontalStrip16sRGB2YR16_scalar(HorizontalFilterParams)
 {
 	int num_channels = CODEC_NUM_CHANNELS;
 	int height = roi.height;
@@ -5496,6 +5548,11 @@ void InvertHorizontalStrip16sRGB2YR16(HorizontalFilterParams)
 	}
 }
 
+void InvertHorizontalStrip16sRGB2YR16(HorizontalFilterParams)
+{
+	g_cfhd_simd.invert_horizontal_strip16s_rgb2_yr16(decoder, thread_index, lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision, format);
+}
+
 void InvertHorizontalStrip16sRGB2v210(HorizontalFilterParams)
 {
 	uint8_t buffer[8200*4],*bptr = buffer;
@@ -5540,7 +5597,7 @@ void InvertHorizontalStrip16sRGB2v210(HorizontalFilterParams)
 
 // Used in RT B64A playback
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed RG30 pixels
-void InvertHorizontalStrip16sRGB2B64A(HorizontalFilterParams)
+void InvertHorizontalStrip16sRGB2B64A_scalar(HorizontalFilterParams)
 {
 	int num_channels = CODEC_NUM_CHANNELS;
 	int height = roi.height;
@@ -6176,9 +6233,14 @@ void InvertHorizontalStrip16sRGB2B64A(HorizontalFilterParams)
 	}
 }
 
+void InvertHorizontalStrip16sRGB2B64A(HorizontalFilterParams)
+{
+	g_cfhd_simd.invert_horizontal_strip16s_rgb2_b64_a(decoder, thread_index, lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision, format);
+}
+
 // Used in RT RG30 playback
 // Apply the inverse horizontal transform to reconstruct a strip of rows into packed RG30 pixels
-void InvertHorizontalStrip16sRGB2RG30(HorizontalFilterParams)
+void InvertHorizontalStrip16sRGB2RG30_scalar(HorizontalFilterParams)
 {
 	int num_channels = CODEC_NUM_CHANNELS;
 	int height = roi.height;
@@ -6666,6 +6728,11 @@ void InvertHorizontalStrip16sRGB2RG30(HorizontalFilterParams)
 	}
 }
 
+void InvertHorizontalStrip16sRGB2RG30(HorizontalFilterParams)
+{
+	g_cfhd_simd.invert_horizontal_strip16s_rgb2_rg30(decoder, thread_index, lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision, format);
+}
+
 
 
 #if 0
@@ -7058,6 +7125,7 @@ void InvertHorizontalStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pitch,
 	//_mm_empty();	// Clear the mmx register state
 }
 
+
 #else
 
 // Apply the inverse horizontal transform to reconstruct a strip of rows (new version using SSE2)
@@ -7260,7 +7328,7 @@ void InvertHorizontalStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pitch,
 
 
 // Apply the inverse horizontal transform to reconstruct a strip of rows (new version using SSE2)
-void InvertHorizontalBypassStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pitch,
+void InvertHorizontalBypassStrip16sToRow16u_scalar(PIXEL *lowpass_band, int lowpass_pitch,
 									  PIXEL16U *output, int output_pitch,
 									  ROI roi, int precision)
 {
@@ -7298,6 +7366,11 @@ void InvertHorizontalBypassStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pit
 		lowpass += lowpass_pitch;
 		output += output_pitch;
 	}
+}
+
+void InvertHorizontalBypassStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pitch, PIXEL16U *output, int output_pitch, ROI roi, int precision)
+{
+	g_cfhd_simd.invert_horizontal_bypass_strip16s_to_row16u(lowpass_band, lowpass_pitch, output, output_pitch, roi, precision);
 }
 
 
@@ -7687,6 +7760,11 @@ void InvertHorizontalStripRGB444ToB64A(PIXEL *lowpass_band, int lowpass_pitch,
 	}
 
 	//_mm_empty();	// Clear the mmx register state
+}
+
+void InvertHorizontalStripRGB444ToB64A(PIXEL *lowpass_band, int lowpass_pitch, PIXEL *highpass_band, int highpass_pitch, PIXEL16U *output, int output_pitch, ROI roi, int precision)
+{
+	g_cfhd_simd.invert_horizontal_strip_rgb444_to_b64_a(lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output, output_pitch, roi, precision);
 }
 #endif
 

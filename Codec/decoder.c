@@ -3137,7 +3137,7 @@ static __inline uint16_t cfhd_lanczos_clamp_shift(int16_t a, int16_t b, int16_t 
 	return (uint16_t)(cfhd_subs_epu16((uint16_t)o, (uint16_t)limit_bias) << shift_out);
 }
 
-void RGB48VerticalShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer,
+void RGB48VerticalShiftZoom_scalar(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer,
 						int widthbytes, int height, int pitch, float offset,
 						float zoom)
 {
@@ -3339,9 +3339,14 @@ void RGB48VerticalShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned sh
 	}
 }
 
+void RGB48VerticalShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int widthbytes, int height, int pitch, float offset, float zoom)
+{
+	g_cfhd_simd.rgb48_vertical_shift_zoom(decoder, RGB48, buffer, widthbytes, height, pitch, offset, zoom);
+}
 
 
-void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer,
+
+void RGB48VerticalShiftZoomFine_scalar(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer,
 						int widthbytes, int height, int pitch, float offset,
 						float zoom, int xx)
 {
@@ -3620,9 +3625,14 @@ void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigne
 	}
 }
 
+void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int widthbytes, int height, int pitch, float offset, float zoom, int xx)
+{
+	g_cfhd_simd.rgb48_vertical_shift_zoom_fine(decoder, RGB48, buffer, widthbytes, height, pitch, offset, zoom, xx);
+}
 
 
-void RGB48VerticalShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer,
+
+void RGB48VerticalShift_scalar(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer,
 						int widthbytes, int height, int pitch, float offset)
 {
 	float yposf,remainf;
@@ -3834,10 +3844,15 @@ void RGB48VerticalShift(DECODER *decoder, unsigned short *RGB48, unsigned short 
 	}
 }
 
+void RGB48VerticalShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int widthbytes, int height, int pitch, float offset)
+{
+	g_cfhd_simd.rgb48_vertical_shift(decoder, RGB48, buffer, widthbytes, height, pitch, offset);
+}
 
 
 
-void RGB48HoriShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, int height, int line, float hoffset, float roffset, float zoom, int flip, float frameTilt, int eye)
+
+void RGB48HoriShiftZoom_scalar(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, int height, int line, float hoffset, float roffset, float zoom, int flip, float frameTilt, int eye)
 {
 	float xposf,xstepf;
 	int x;
@@ -4188,6 +4203,11 @@ void RGB48HoriShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned short 
 #if MMXSUPPORTED //TODO DANREMOVE
 	//_mm_empty();
 #endif
+}
+
+void RGB48HoriShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, int height, int line, float hoffset, float roffset, float zoom, int flip, float frameTilt, int eye)
+{
+	g_cfhd_simd.rgb48_hori_shift_zoom(decoder, RGB48, buffer, width, height, line, hoffset, roffset, zoom, flip, frameTilt, eye);
 }
 
 
@@ -4591,9 +4611,10 @@ void RGB48HoriShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigned sh
 
 	//_mm_empty();
 }
+
 #endif
 
-void RGBA64HoriShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, int height, int line, float hoffset, float roffset, float zoom, int flip, float frameTilt, int eye)
+void RGBA64HoriShiftZoom_scalar(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, int height, int line, float hoffset, float roffset, float zoom, int flip, float frameTilt, int eye)
 {
 	float xposf,xstepf;
 	int x;
@@ -4927,6 +4948,11 @@ void RGBA64HoriShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned short
 #endif
 }
 
+void RGBA64HoriShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, int height, int line, float hoffset, float roffset, float zoom, int flip, float frameTilt, int eye)
+{
+	g_cfhd_simd.rgba64_hori_shift_zoom(decoder, RGB48, buffer, width, height, line, hoffset, roffset, zoom, flip, frameTilt, eye);
+}
+
 void RGB48WindowMask(DECODER *decoder, unsigned short *RGB48, int width, int channel, float windowMask)
 {
 	float line = (float)width * fabsf(windowMask);
@@ -5043,7 +5069,7 @@ void RGB48WindowMask(DECODER *decoder, unsigned short *RGB48, int width, int cha
 }
 
 
-void RGB48HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, float offset, int flip)
+void RGB48HoriShift_scalar(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, float offset, int flip)
 {
 	float xposf,remainf;
 	int xposi,tablepos,x;
@@ -5181,8 +5207,13 @@ void RGB48HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buf
 	}
 }
 
+void RGB48HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, float offset, int flip)
+{
+	g_cfhd_simd.rgb48_hori_shift(decoder, RGB48, buffer, width, offset, flip);
+}
 
-void RGBA64HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, float offset, int flip)
+
+void RGBA64HoriShift_scalar(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, float offset, int flip)
 {
 	float xposf,remainf;
 	int xposi,tablepos,x;
@@ -5328,9 +5359,14 @@ void RGBA64HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *bu
 	}
 }
 
+void RGBA64HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, float offset, int flip)
+{
+	g_cfhd_simd.rgba64_hori_shift(decoder, RGB48, buffer, width, offset, flip);
+}
 
 
-void RGB48HoriShiftAnaglyph(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width,
+
+void RGB48HoriShiftAnaglyph_scalar(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width,
 							float offsetR, float offsetG, float offsetB ,
 							int flipR, int flipG, int flipB)
 {
@@ -5694,6 +5730,11 @@ void RGB48HoriShiftAnaglyph(DECODER *decoder, unsigned short *RGB48, unsigned sh
 			phase = (phase + 1) % 3;
 		}
 	}
+}
+
+void RGB48HoriShiftAnaglyph(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer, int width, float offsetR, float offsetG, float offsetB , int flipR, int flipG, int flipB)
+{
+	g_cfhd_simd.rgb48_hori_shift_anaglyph(decoder, RGB48, buffer, width, offsetR, offsetG, offsetB, flipR, flipG, flipB);
 }
 
 
@@ -6299,7 +6340,7 @@ void HistogramLine(DECODER *decoder, unsigned short *sbase, int width, int forma
 }
 
 
-void GhostBust(DECODER *decoder, unsigned short *sbaseL, unsigned short *sbaseR, int width, int ileakL, int ileakR)
+void GhostBust_scalar(DECODER *decoder, unsigned short *sbaseL, unsigned short *sbaseR, int width, int ileakL, int ileakR)
 {
 	#if 1
 	int x,RL,GL,BL,RR,GR,BR;
@@ -6417,8 +6458,13 @@ void GhostBust(DECODER *decoder, unsigned short *sbaseL, unsigned short *sbaseR,
 #endif
 }
 
+void GhostBust(DECODER *decoder, unsigned short *sbaseL, unsigned short *sbaseR, int width, int ileakL, int ileakR)
+{
+	g_cfhd_simd.ghost_bust(decoder, sbaseL, sbaseR, width, ileakL, ileakR);
+}
 
-void GhostBustRC(DECODER *decoder, unsigned short *sbase, int width, int ileakL, int ileakR)
+
+void GhostBustRC_scalar(DECODER *decoder, unsigned short *sbase, int width, int ileakL, int ileakR)
 {
 #if 1
 	int x,R,G,B;
@@ -6593,6 +6639,11 @@ void GhostBustRC(DECODER *decoder, unsigned short *sbase, int width, int ileakL,
 #endif
 }
 
+void GhostBustRC(DECODER *decoder, unsigned short *sbase, int width, int ileakL, int ileakR)
+{
+	g_cfhd_simd.ghost_bust_rc(decoder, sbase, width, ileakL, ileakR);
+}
+
 void GhostBustAB(DECODER *decoder, unsigned short *sbase, int width, int ileakL, int ileakR)
 {
 	int x,R,G,B;
@@ -6686,7 +6737,7 @@ void GhostBustGM(DECODER *decoder, unsigned short *sbase, int width, int ileakL,
 }
 
 
-void ProcessLine3D(DECODER *decoder, uint8_t *buffer, int bufferremain, uint8_t *output, int pitch, uint8_t *source_buffer, int source_pitch, int channel_offset, int y, int blank)
+void ProcessLine3D_scalar(DECODER *decoder, uint8_t *buffer, int bufferremain, uint8_t *output, int pitch, uint8_t *source_buffer, int source_pitch, int channel_offset, int y, int blank)
 {
 	uint16_t *scratchline,*scratchline2,*scratchline3;
 	uint16_t *sptr;
@@ -8018,6 +8069,11 @@ void ProcessLine3D(DECODER *decoder, uint8_t *buffer, int bufferremain, uint8_t 
 			}
 		}
 	}
+}
+
+void ProcessLine3D(DECODER *decoder, uint8_t *buffer, int bufferremain, uint8_t *output, int pitch, uint8_t *source_buffer, int source_pitch, int channel_offset, int y, int blank)
+{
+	g_cfhd_simd.process_line3_d(decoder, buffer, bufferremain, output, pitch, source_buffer, source_pitch, channel_offset, y, blank);
 }
 
 
@@ -12761,7 +12817,7 @@ void ComputeOutputDimensions(DECODER *decoder, int frame,
 
 #define DEBUG_ROW16U	0
 
-void ReconstructSampleFrameToBuffer(DECODER *decoder, int frame, uint8_t *output, int pitch)
+void ReconstructSampleFrameToBuffer_scalar(DECODER *decoder, int frame, uint8_t *output, int pitch)
 {
 	FRAME_INFO local_info;
 
@@ -15854,6 +15910,11 @@ void ReconstructSampleFrameToBuffer(DECODER *decoder, int frame, uint8_t *output
 	_CrtCheckMemory();
 #endif
 
+}
+
+void ReconstructSampleFrameToBuffer(DECODER *decoder, int frame, uint8_t *output, int pitch)
+{
+	g_cfhd_simd.reconstruct_sample_frame_to_buffer(decoder, frame, output, pitch);
 }
 
 

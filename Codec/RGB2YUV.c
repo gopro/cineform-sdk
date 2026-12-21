@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "config.h"
+#include "cfhd_simd.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,7 +78,7 @@ void LoadTweak()
 }
 */
 
-void ChunkyRGB16toPlanarRGB16(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
+void ChunkyRGB16toPlanarRGB16_scalar(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
@@ -92,8 +93,13 @@ void ChunkyRGB16toPlanarRGB16(unsigned short *in_rgb16, unsigned short *out_rgb1
 	}
 }
 
+void ChunkyRGB16toPlanarRGB16(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.chunky_rgb16to_planar_rgb16(in_rgb16, out_rgb16, width);
+}
 
-void ChunkyRGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+
+void ChunkyRGB8toPlanarRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
@@ -108,10 +114,15 @@ void ChunkyRGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, 
 	}
 }
 
+void ChunkyRGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.chunky_rgb8to_planar_rgb16(in_rgb8, out_rgb16, width);
+}
 
 
 
-void ChunkyRGB8toChunkyRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+
+void ChunkyRGB8toChunkyRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width16 = (width*3) & 0xfff0;
@@ -124,25 +135,35 @@ void ChunkyRGB8toChunkyRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, 
 	}
 }
 
+void ChunkyRGB8toChunkyRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.chunky_rgb8to_chunky_rgb16(in_rgb8, out_rgb16, width);
+}
+
+
+void ChunkyBGR8toPlanarRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
+	int x=0;
+	int width8 = width & 0xfff8;
+	unsigned char *bptr = in_rgb8;
+	bool unaligned = ((uintptr_t)out_rgb16) & 0x0F;
+
+	for(; x<width; x++)
+	{
+		out_rgb16[x] = in_rgb8[x*3+2]<<8;
+		out_rgb16[x+width] = in_rgb8[x*3+1]<<8;
+		out_rgb16[x+width*2] = in_rgb8[x*3+0]<<8;
+	}
+}
 
 void ChunkyBGR8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
-	int x=0;
-	int width8 = width & 0xfff8;
-	unsigned char *bptr = in_rgb8;
-	bool unaligned = ((uintptr_t)out_rgb16) & 0x0F;
-
-	for(; x<width; x++)
-	{
-		out_rgb16[x] = in_rgb8[x*3+2]<<8;
-		out_rgb16[x+width] = in_rgb8[x*3+1]<<8;
-		out_rgb16[x+width*2] = in_rgb8[x*3+0]<<8;
-	}
+	g_cfhd_simd.chunky_bgr8to_planar_rgb16(in_rgb8, out_rgb16, width);
 }
 
 
 
-void ChunkyBGRA8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+void ChunkyBGRA8toPlanarRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
@@ -157,9 +178,14 @@ void ChunkyBGRA8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16,
 	}
 }
 
+void ChunkyBGRA8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.chunky_bgra8to_planar_rgb16(in_rgb8, out_rgb16, width);
+}
 
 
-void ChunkyARGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+
+void ChunkyARGB8toPlanarRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
@@ -174,8 +200,13 @@ void ChunkyARGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16,
 	}
 }
 
+void ChunkyARGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.chunky_argb8to_planar_rgb16(in_rgb8, out_rgb16, width);
+}
 
-void PlanarRGB16toChunkyRGB16(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
+
+void PlanarRGB16toChunkyRGB16_scalar(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
@@ -190,8 +221,13 @@ void PlanarRGB16toChunkyRGB16(unsigned short *in_rgb16, unsigned short *out_rgb1
 	}
 }
 
+void PlanarRGB16toChunkyRGB16(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.planar_rgb16to_chunky_rgb16(in_rgb16, out_rgb16, width);
+}
 
-void PlanarYUV16toChannelYUYV16(unsigned short *in_YUV, unsigned short *planar_output[], int width, int colorspace, int shift)
+
+void PlanarYUV16toChannelYUYV16_scalar(unsigned short *in_YUV, unsigned short *planar_output[], int width, int colorspace, int shift)
 {
 	int x=0;
 	int width16 = width & 0xfff0;
@@ -208,8 +244,13 @@ void PlanarYUV16toChannelYUYV16(unsigned short *in_YUV, unsigned short *planar_o
 	}
 }
 
+void PlanarYUV16toChannelYUYV16(unsigned short *in_YUV, unsigned short *planar_output[], int width, int colorspace, int shift)
+{
+	g_cfhd_simd.planar_yuv16to_channel_yuyv16(in_YUV, planar_output, width, colorspace, shift);
+}
 
-void PlanarYUV16toChunkyYUYV16(unsigned short *in_YUV, unsigned short *out_YUYV, int width, int colorspace)
+
+void PlanarYUV16toChunkyYUYV16_scalar(unsigned short *in_YUV, unsigned short *out_YUYV, int width, int colorspace)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
@@ -222,6 +263,11 @@ void PlanarYUV16toChunkyYUYV16(unsigned short *in_YUV, unsigned short *out_YUYV,
 		out_YUYV[x*2+2] = in_YUV[x+1];
 		out_YUYV[x*2+3] = (in_YUV[x+width*2] + in_YUV[x+width*2+1])>>1;
 	}
+}
+
+void PlanarYUV16toChunkyYUYV16(unsigned short *in_YUV, unsigned short *out_YUYV, int width, int colorspace)
+{
+	g_cfhd_simd.planar_yuv16to_chunky_yuyv16(in_YUV, out_YUYV, width, colorspace);
 }
 
 
@@ -241,7 +287,7 @@ void PlanarYUV16toChunkyYUYV8(unsigned short *in_YUV, unsigned char *out_YUYV, i
 
 
 
-void ChunkyYUYV16toPlanarYUV16(unsigned short *in_YUYV, unsigned short *out_YUV, int width, int colorspace)
+void ChunkyYUYV16toPlanarYUV16_scalar(unsigned short *in_YUYV, unsigned short *out_YUV, int width, int colorspace)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
@@ -256,6 +302,11 @@ void ChunkyYUYV16toPlanarYUV16(unsigned short *in_YUYV, unsigned short *out_YUV,
 		out_YUV[x+width+1] = in_YUYV[x*2+1];
 		out_YUV[x+width*2+1] = in_YUYV[x*2+3];
 	}
+}
+
+void ChunkyYUYV16toPlanarYUV16(unsigned short *in_YUYV, unsigned short *out_YUV, int width, int colorspace)
+{
+	g_cfhd_simd.chunky_yuyv16to_planar_yuv16(in_YUYV, out_YUV, width, colorspace);
 }
 
 void ChunkyYUYV8toPlanarYUV16(uint8_t *in_YUYV, uint8_t *out_YUV, int width, int colorspace)
@@ -275,7 +326,7 @@ void ChunkyYUYV8toPlanarYUV16(uint8_t *in_YUYV, uint8_t *out_YUV, int width, int
 	}
 }
 
-void UpShift16(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
+void UpShift16_scalar(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
 {
 	bool unaligned = ((uintptr_t)in_rgb16) & 0x0F;
 	int x=0,width8 = pixels & 0xfff8;
@@ -302,8 +353,13 @@ void UpShift16(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
 	}
 }
 
+void UpShift16(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
+{
+	g_cfhd_simd.up_shift16(in_rgb16, pixels, upshift, saturate);
+}
 
-void ChannelYUYV16toPlanarYUV16(unsigned short *planar_output[], unsigned short *out_YUV, int width, int colorspace)
+
+void ChannelYUYV16toPlanarYUV16_scalar(unsigned short *planar_output[], unsigned short *out_YUV, int width, int colorspace)
 {
 	int x=0;
 	int width16 = width & 0xfff0;
@@ -322,8 +378,13 @@ void ChannelYUYV16toPlanarYUV16(unsigned short *planar_output[], unsigned short 
 	}
 }
 
+void ChannelYUYV16toPlanarYUV16(unsigned short *planar_output[], unsigned short *out_YUV, int width, int colorspace)
+{
+	g_cfhd_simd.channel_yuyv16to_planar_yuv16(planar_output, out_YUV, width, colorspace);
+}
 
-void PlanarRGB16toPlanarYUV16(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
+
+void PlanarRGB16toPlanarYUV16_scalar(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
 {
 	int column;
 	int shift = BITSUSED;
@@ -552,8 +613,13 @@ void PlanarRGB16toPlanarYUV16(unsigned short *linebufRGB, unsigned short *linebu
 	}		
 }
 
+void PlanarRGB16toPlanarYUV16(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
+{
+	g_cfhd_simd.planar_rgb16to_planar_yuv16(linebufRGB, linebufYUV, width, colorspace);
+}
 
-void PlanarYUV16toPlanarRGB16(unsigned short *linebufYUV, unsigned short *linebufRGB, int width, int colorspace)
+
+void PlanarYUV16toPlanarRGB16_scalar(unsigned short *linebufYUV, unsigned short *linebufRGB, int width, int colorspace)
 {
 	int column;
 	int shift = BITSUSED;
@@ -742,7 +808,12 @@ void PlanarYUV16toPlanarRGB16(unsigned short *linebufYUV, unsigned short *linebu
 	}
 }
 
-void ChunkyRGB16toChunkyYUV16(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
+void PlanarYUV16toPlanarRGB16(unsigned short *linebufYUV, unsigned short *linebufRGB, int width, int colorspace)
+{
+	g_cfhd_simd.planar_yuv16to_planar_rgb16(linebufYUV, linebufRGB, width, colorspace);
+}
+
+void ChunkyRGB16toChunkyYUV16_scalar(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
 {
 	int column;
 	int shift = BITSUSED;
@@ -953,6 +1024,11 @@ void ChunkyRGB16toChunkyYUV16(unsigned short *linebufRGB, unsigned short *linebu
 		linebufYUV[column*3+1] = U;
 		linebufYUV[column*3+2] = V;
 	}		
+}
+
+void ChunkyRGB16toChunkyYUV16(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
+{
+	g_cfhd_simd.chunky_rgb16to_chunky_yuv16(linebufRGB, linebufYUV, width, colorspace);
 }
 
 

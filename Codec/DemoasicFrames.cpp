@@ -60,6 +60,7 @@
 #include "lutpath.h"
 
 #include "DemoasicFrames.h"
+#include "cfhd_simd.h"
 
 #ifdef SPI_LOADER
 #include "spi.h"
@@ -1365,7 +1366,7 @@ static inline short cfhd_f32q16_to_s16(float s)
 	return (short)v;
 }
 
-void FastSharpeningBlurVWP13(short *Aptr,
+void FastSharpeningBlurVWP13_scalar(short *Aptr,
 						 short *Bptr,
 						 short *Cptr,
 						 short *Dptr,
@@ -1682,9 +1683,14 @@ void FastSharpeningBlurVWP13(short *Aptr,
 	}
 }
 
+void FastSharpeningBlurVWP13(short *Aptr, short *Bptr, short *Cptr, short *Dptr, short *Eptr, int pitch, int edgenear, short *output, int pixels, float sharpness, int resolution, int channel_blend_type)
+{
+	g_cfhd_simd.fast_sharpening_blur_vwp13(Aptr, Bptr, Cptr, Dptr, Eptr, pitch, edgenear, output, pixels, sharpness, resolution, channel_blend_type);
+}
 
 
-void FastSharpeningBlurVW13A(short *Aptr,
+
+void FastSharpeningBlurVW13A_scalar(short *Aptr,
 						 short *Bptr,
 						 short *Cptr,
 						 short *Dptr,
@@ -2000,6 +2006,11 @@ void FastSharpeningBlurVW13A(short *Aptr,
 			memcpy(output, Cptr, pixels*3*2);
 		}
 	}
+}
+
+void FastSharpeningBlurVW13A(short *Aptr, short *Bptr, short *Cptr, short *Dptr, short *Eptr, int pitch, int edgenear, short *output, int pixels, float sharpness, int resolution, int channel_blend_type)
+{
+	g_cfhd_simd.fast_sharpening_blur_vw13a(Aptr, Bptr, Cptr, Dptr, Eptr, pitch, edgenear, output, pixels, sharpness, resolution, channel_blend_type);
 }
 
 
@@ -3788,7 +3799,7 @@ void VerticalOnlyDebayerLine(int width, int height, int linenum,
 
 
 
-void ColorDifference2Bayer(int width,
+void ColorDifference2Bayer_scalar(int width,
 						   unsigned short *srcptr,
 						   int bayer_pitch,
 						   int bayer_format)
@@ -3869,6 +3880,11 @@ void ColorDifference2Bayer(int width,
 	}
 
 	memcpy(bayerptr, buffer, bayer_pitch*2);
+}
+
+void ColorDifference2Bayer(int width, unsigned short *srcptr, int bayer_pitch, int bayer_format)
+{
+	g_cfhd_simd.color_difference_2_bayer(width, srcptr, bayer_pitch, bayer_format);
 }
 
 

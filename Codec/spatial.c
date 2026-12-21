@@ -380,7 +380,7 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 
 
 // Apply the lowpass and highpass horizontal filters to one row
-void FilterHorizontalRowBYR3_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width)
+void FilterHorizontalRowBYR3_16s_scalar(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width)
 {
 	int column_step = 16;				// Number of input pixels processed per loop iteration
 	int last_column = width - 2;		// Column at which right border processing is done
@@ -667,11 +667,16 @@ void FilterHorizontalRowBYR3_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	*(highptrDG++) = SATURATE(sumDG);
 }
 
+void FilterHorizontalRowBYR3_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width)
+{
+	g_cfhd_simd.filter_horizontal_row_byr3_16s(input, lowpass, highpass, width);
+}
+
 
 
 
 // Apply the lowpass and highpass horizontal filters to one row
-void FilterHorizontalRowRGB30_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width, int precision, int format)
+void FilterHorizontalRowRGB30_16s_scalar(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width, int precision, int format)
 {
 	int column_step = 16;				// Number of input pixels processed per loop iteration
 	int last_column = width - 2;		// Column at which right border processing is done
@@ -1432,6 +1437,11 @@ void FilterHorizontalRowRGB30_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	*(highptrBB++) = SATURATE(sumBB);
 }
 
+void FilterHorizontalRowRGB30_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width, int precision, int format)
+{
+	g_cfhd_simd.filter_horizontal_row_rgb30_16s(input, lowpass, highpass, width, precision, format);
+}
+
 
 
 
@@ -1440,7 +1450,7 @@ void FilterHorizontalRowRGB30_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 #define CONVOLVE_SHIFT	1
 
 
-void FilterHorizontalRow10bit16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width, PIXEL *buffer)
+void FilterHorizontalRow10bit16s_scalar(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width, PIXEL *buffer)
 {
 	int column_step = 16;				// Number of input pixels processed per loop iteration
 	int last_column = width - 2;		// Column at which right border processing is done
@@ -1521,6 +1531,11 @@ void FilterHorizontalRow10bit16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	*(highptr++) = SATURATE(sum);
 }
 
+void FilterHorizontalRow10bit16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width, PIXEL *buffer)
+{
+	g_cfhd_simd.filter_horizontal_row10bit16s(input, lowpass, highpass, width, buffer);
+}
+
 
 
 // Apply the lowpass and highpass horizontal filters to one row of packed data
@@ -1579,7 +1594,7 @@ volatile uint32_t dummy1 = 0;
 // Apply the lowpass and highpass horizontal filters to one row and scale the results.
 // The lowpass and highpass scale factors are either zero or the frame prescale and
 // are not used if the compile-time constant for the frame prescale is zero.
-void FilterHorizontalRowScaled16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
+void FilterHorizontalRowScaled16s_scalar(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 								  int width, int lowpass_scale, int highpass_scale)
 {
 	int column_step = 16;				// Number of input pixels processed per loop iteration
@@ -1717,6 +1732,10 @@ void FilterHorizontalRowScaled16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	*(highptr++) = SATURATE(sum);
 }
 
+void FilterHorizontalRowScaled16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width, int lowpass_scale, int highpass_scale)
+{
+	g_cfhd_simd.filter_horizontal_row_scaled16s(input, lowpass, highpass, width, lowpass_scale, highpass_scale);
+}
 
 
 
@@ -1729,7 +1748,8 @@ void FilterHorizontalRowScaled16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 
 
 
-void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
+
+void FilterHorizontalRowScaled16sDifferenceFiltered_scalar(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 								  int width, int lowpass_scale, int highpass_scale, int lp_divisor,
 					  int midpoint_prequant)
 {
@@ -1952,10 +1972,15 @@ void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass
 	*(highptr++) = SATURATE(sum);
 }
 
+void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width, int lowpass_scale, int highpass_scale, int lp_divisor, int midpoint_prequant)
+{
+	g_cfhd_simd.filter_horizontal_row_scaled16s_difference_filtered(input, lowpass, highpass, width, lowpass_scale, highpass_scale, lp_divisor, midpoint_prequant);
+}
 
 
 
-void FilterHorizontalRowQuant16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
+
+void FilterHorizontalRowQuant16s_scalar(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 								  int width, int lp_div, int hp_div)
 {
 	int column_step = 16;				// Number of input pixels processed per loop iteration
@@ -2103,6 +2128,11 @@ void FilterHorizontalRowQuant16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	sum *= sign;
 
 	*(highptr++) = SATURATE(sum);
+}
+
+void FilterHorizontalRowQuant16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width, int lp_div, int hp_div)
+{
+	g_cfhd_simd.filter_horizontal_row_quant16s(input, lowpass, highpass, width, lp_div, hp_div);
 }
 
 
@@ -4066,7 +4096,7 @@ void InvertVertical16s(PIXEL *lowpass_array, int lowpass_pitch,
 
 
 // Apply the forward spatial (horizontal and vertical) transform with quantization
-void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
+void FilterSpatialQuant16s_scalar(PIXEL *input_image, int input_pitch,
 						   PIXEL *lowlow_band, int lowlow_pitch,
 						   PIXEL *lowhigh_band, int lowhigh_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
@@ -4474,6 +4504,11 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #endif
 }
 
+void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch, PIXEL *lowlow_band, int lowlow_pitch, PIXEL *lowhigh_band, int lowhigh_pitch, PIXEL *highlow_band, int highlow_pitch, PIXEL *highhigh_band, int highhigh_pitch, PIXEL *buffer, size_t buffer_size, ROI roi, int quantization[4], int midpoint_prequant)
+{
+	g_cfhd_simd.filter_spatial_quant16s(input_image, input_pitch, lowlow_band, lowlow_pitch, lowhigh_band, lowhigh_pitch, highlow_band, highlow_pitch, highhigh_band, highhigh_pitch, buffer, buffer_size, roi, quantization, midpoint_prequant);
+}
+
 
 
 
@@ -4484,7 +4519,7 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 
 
 // Apply the forward spatial (horizontal and vertical) transform with quantization
-void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
+void FilterSpatialQuantDifferenceLL16s_scalar(PIXEL *input_image, int input_pitch,
 						   PIXEL *lowlow_band, int lowlow_pitch,
 						   PIXEL *lowhigh_band, int lowhigh_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
@@ -4882,6 +4917,11 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
 	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
 	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
+}
+
+void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch, PIXEL *lowlow_band, int lowlow_pitch, PIXEL *lowhigh_band, int lowhigh_pitch, PIXEL *highlow_band, int highlow_pitch, PIXEL *highhigh_band, int highhigh_pitch, PIXEL *buffer, size_t buffer_size, ROI roi, int quantization[4], int midpoint_prequant)
+{
+	g_cfhd_simd.filter_spatial_quant_difference_ll16s(input_image, input_pitch, lowlow_band, lowlow_pitch, lowhigh_band, lowhigh_pitch, highlow_band, highlow_pitch, highhigh_band, highhigh_pitch, buffer, buffer_size, roi, quantization, midpoint_prequant);
 }
 
 
@@ -5321,7 +5361,7 @@ void FilterSpatialPrescaleQuant16s(PIXEL *input_image, int input_pitch,
 // (Pentium 4 version only)
 //#if BUILD_PROSPECT//10-bit for everyone
 
-void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
+void FilterSpatialV210Quant16s_scalar(PIXEL *input_image, int input_pitch,
 							   PIXEL *lowlow_band, int lowlow_pitch,
 							   PIXEL *lowhigh_band, int lowhigh_pitch,
 							   PIXEL *highlow_band, int highlow_pitch,
@@ -5735,6 +5775,11 @@ void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
 		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
 		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
+}
+
+void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch, PIXEL *lowlow_band, int lowlow_pitch, PIXEL *lowhigh_band, int lowhigh_pitch, PIXEL *highlow_band, int highlow_pitch, PIXEL *highhigh_band, int highhigh_pitch, PIXEL *buffer, size_t buffer_size, ROI roi, int quantization[4], int midpoint_prequant)
+{
+	g_cfhd_simd.filter_spatial_v210_quant16s(input_image, input_pitch, lowlow_band, lowlow_pitch, lowhigh_band, lowhigh_pitch, highlow_band, highlow_pitch, highhigh_band, highhigh_pitch, buffer, buffer_size, roi, quantization, midpoint_prequant);
 }
 //#endif //p4
 
@@ -6198,7 +6243,7 @@ void FilterSpatialQuant16sToCoded(ENCODER *encoder,
 
 
 
-void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
+void FilterSpatialYUVQuant16s_scalar(uint8_t *input_data, int input_pitch,
 							  PIXEL *lowlow_band, int lowlow_pitch,
 							  PIXEL *lowhigh_band, int lowhigh_pitch,
 							  PIXEL *highlow_band, int highlow_pitch,
@@ -6668,6 +6713,11 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
 	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
+}
+
+void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch, PIXEL *lowlow_band, int lowlow_pitch, PIXEL *lowhigh_band, int lowhigh_pitch, PIXEL *highlow_band, int highlow_pitch, PIXEL *highhigh_band, int highhigh_pitch, PIXEL *buffer, size_t buffer_size, ROI roi, int channel, int quantization[4], FRAME_INFO *frame, int precision, int limit_yuv, int conv_601_709, int midpoint_prequant)
+{
+	g_cfhd_simd.filter_spatial_yuv_quant16s(input_data, input_pitch, lowlow_band, lowlow_pitch, lowhigh_band, lowhigh_pitch, highlow_band, highlow_pitch, highhigh_band, highhigh_pitch, buffer, buffer_size, roi, channel, quantization, frame, precision, limit_yuv, conv_601_709, midpoint_prequant);
 }
 
 
@@ -9689,7 +9739,7 @@ void InvertHorizontalRow16s8sTo16s(PIXEL *lowpass,  			// Row of horizontal lowp
 
 
 // Apply the inverse horizontal transform to reconstruct a single row
-void InvertHorizontalRow16s8sTo16sBuffered(PIXEL *lowpass,  			// Row of horizontal lowpass coefficients
+void InvertHorizontalRow16s8sTo16sBuffered_scalar(PIXEL *lowpass,  			// Row of horizontal lowpass coefficients
 									 	   int lowpass_quantization,	// lowpass quantization factor
 										   PIXEL8S *highpass_data,		// Row of horizontal highpass coefficients
 										   int highpass_quantization,	// highpass quantization factor
@@ -9899,6 +9949,11 @@ void InvertHorizontalRow16s8sTo16sBuffered(PIXEL *lowpass,  			// Row of horizon
 #endif
 }
 
+void InvertHorizontalRow16s8sTo16sBuffered(PIXEL *lowpass, int lowpass_quantization, PIXEL8S *highpass_data, int highpass_quantization, PIXEL *output, int width, PIXEL *buffer)
+{
+	g_cfhd_simd.invert_horizontal_row16s8s_to16s_buffered(lowpass, lowpass_quantization, highpass_data, highpass_quantization, output, width, buffer);
+}
+
 
 
 
@@ -9910,7 +9965,7 @@ void InvertHorizontalRow16s8sTo16sBuffered(PIXEL *lowpass,  			// Row of horizon
 /***SSE2 Only***/
 
 // Apply the inverse horizontal transform to reconstruct a single row
-void InvertHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coefficients
+void InvertHorizontalRow16s_scalar(PIXEL *lowpass,  			// Row of horizontal lowpass coefficients
 							//int lowpass_quantization,	// lowpass quantization factor
 							PIXEL *highpass,			// Row of horizontal highpass coefficients
 							//int highpass_quantization,// highpass quantization factor
@@ -10057,10 +10112,15 @@ void InvertHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coe
 	*(colptr++) = SATURATE(odd);
 }
 
+void InvertHorizontalRow16s(PIXEL *lowpass,  PIXEL *highpass,  PIXEL *output, int width)
+{
+	g_cfhd_simd.invert_horizontal_row16s(lowpass, highpass, output, width);
+}
 
 
 
-void BypassHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coefficients
+
+void BypassHorizontalRow16s_scalar(PIXEL *lowpass,  			// Row of horizontal lowpass coefficients
 							//int lowpass_quantization,	// lowpass quantization factor
 							PIXEL *highpass,			// Row of horizontal highpass coefficients
 							//int highpass_quantization,// highpass quantization factor
@@ -10095,6 +10155,11 @@ void BypassHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coe
 	}
 }
 
+void BypassHorizontalRow16s(PIXEL *lowpass,  PIXEL *highpass,  PIXEL *output, int width)
+{
+	g_cfhd_simd.bypass_horizontal_row16s(lowpass, highpass, output, width);
+}
+
 
 
 
@@ -10103,7 +10168,7 @@ void BypassHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coe
 
 
 // Apply the inverse horizontal transform to reconstruct a single row
-void InvertHorizontalRow8sBuffered(PIXEL8S *lowpass_data,			// Row of horizontal lowpass coefficients
+void InvertHorizontalRow8sBuffered_scalar(PIXEL8S *lowpass_data,			// Row of horizontal lowpass coefficients
 								   int lowpass_quantization,	// Lowpass quantization factor
 								   PIXEL8S *highpass_data,			// Row of horizontal highpass coefficients
 								   int highpass_quantization,	// Highpass quantization factor
@@ -10291,6 +10356,11 @@ void InvertHorizontalRow8sBuffered(PIXEL8S *lowpass_data,			// Row of horizontal
 #else
 #error Have not implemented 8-bit lowpass coefficients
 #endif
+}
+
+void InvertHorizontalRow8sBuffered(PIXEL8S *lowpass_data, int lowpass_quantization, PIXEL8S *highpass_data, int highpass_quantization, PIXEL   *output, int width, PIXEL *buffer)
+{
+	g_cfhd_simd.invert_horizontal_row8s_buffered(lowpass_data, lowpass_quantization, highpass_data, highpass_quantization, output, width, buffer);
 }
 
 
@@ -10792,7 +10862,7 @@ void InvertSpatialQuantOverflowProtected16s(PIXEL *lowlow_band, int lowlow_pitch
 }
 
 // Adapted from the 8s version above
-void InvertSpatialQuant16s(PIXEL *lowlow_band, int lowlow_pitch,
+void InvertSpatialQuant16s_scalar(PIXEL *lowlow_band, int lowlow_pitch,
 						  PIXEL *lowhigh_band, int lowhigh_pitch,
 						  PIXEL *highlow_band, int highlow_pitch,
 						  PIXEL *highhigh_band, int highhigh_pitch,
@@ -11216,9 +11286,14 @@ void InvertSpatialQuant16s(PIXEL *lowlow_band, int lowlow_pitch,
 							 output, (int)output_row_size, strip);
 }
 
+void InvertSpatialQuant16s(PIXEL *lowlow_band, int lowlow_pitch, PIXEL *lowhigh_band, int lowhigh_pitch, PIXEL *highlow_band, int highlow_pitch, PIXEL *highhigh_band, int highhigh_pitch, PIXEL *output_image, int output_pitch, ROI roi, PIXEL *buffer, size_t buffer_size, int quantization[])
+{
+	g_cfhd_simd.invert_spatial_quant16s(lowlow_band, lowlow_pitch, lowhigh_band, lowhigh_pitch, highlow_band, highlow_pitch, highhigh_band, highhigh_pitch, output_image, output_pitch, roi, buffer, buffer_size, quantization);
+}
+
 ///universal decoder
 // Spatial transform inversion with descaling
-void InvertSpatialQuantDescale16s(PIXEL *lowlow_band, int lowlow_pitch,
+void InvertSpatialQuantDescale16s_scalar(PIXEL *lowlow_band, int lowlow_pitch,
 								  PIXEL *lowhigh_band, int lowhigh_pitch,
 								  PIXEL *highlow_band, int highlow_pitch,
 								  PIXEL *highhigh_band, int highhigh_pitch,
@@ -11644,6 +11719,11 @@ void InvertSpatialQuantDescale16s(PIXEL *lowlow_band, int lowlow_pitch,
 									highpass, highpass_pitch,
 									output, (int)output_row_size,
 									strip, descale);
+}
+
+void InvertSpatialQuantDescale16s(PIXEL *lowlow_band, int lowlow_pitch, PIXEL *lowhigh_band, int lowhigh_pitch, PIXEL *highlow_band, int highlow_pitch, PIXEL *highhigh_band, int highhigh_pitch, PIXEL *output_image, int output_pitch, ROI roi, PIXEL *buffer, size_t buffer_size, int descale, int quantization[])
+{
+	g_cfhd_simd.invert_spatial_quant_descale16s(lowlow_band, lowlow_pitch, lowhigh_band, lowhigh_pitch, highlow_band, highlow_pitch, highhigh_band, highhigh_pitch, output_image, output_pitch, roi, buffer, buffer_size, descale, quantization);
 }
 
 #endif
@@ -12519,7 +12599,7 @@ void InvertSpatialQuant1x16s(PIXEL *lowlow_band, int lowlow_pitch,
 
 
 // Apply the inverse transform on coefficients that were prescaled
-void InvertSpatialPrescaledQuant8s(PIXEL8S *lowlow_band, int lowlow_pitch,
+void InvertSpatialPrescaledQuant8s_scalar(PIXEL8S *lowlow_band, int lowlow_pitch,
 								   PIXEL8S *lowhigh_band, int lowhigh_pitch,
 								   PIXEL8S *highlow_band, int highlow_pitch,
 								   PIXEL8S *highhigh_band, int highhigh_pitch,
@@ -12935,6 +13015,11 @@ void InvertSpatialPrescaledQuant8s(PIXEL8S *lowlow_band, int lowlow_pitch,
 #endif
 }
 
+void InvertSpatialPrescaledQuant8s(PIXEL8S *lowlow_band, int lowlow_pitch, PIXEL8S *lowhigh_band, int lowhigh_pitch, PIXEL8S *highlow_band, int highlow_pitch, PIXEL8S *highhigh_band, int highhigh_pitch, PIXEL *output_image, int output_pitch, ROI roi, PIXEL *buffer, size_t buffer_size, int quantization[])
+{
+	g_cfhd_simd.invert_spatial_prescaled_quant8s(lowlow_band, lowlow_pitch, lowhigh_band, lowhigh_pitch, highlow_band, highlow_pitch, highhigh_band, highhigh_pitch, output_image, output_pitch, roi, buffer, buffer_size, quantization);
+}
+
 
 
 
@@ -12946,7 +13031,7 @@ void InvertSpatialPrescaledQuant8s(PIXEL8S *lowlow_band, int lowlow_pitch,
 // Apply the inverse spatial (horizontal and vertical) transform by
 // performing the inverse horizontal transform as each row is output
 // by the inverse vertical transform and produce a 16-but result.
-void InvertSpatial8sTo16s(PIXEL8S *lowlow_band, int lowlow_pitch,
+void InvertSpatial8sTo16s_scalar(PIXEL8S *lowlow_band, int lowlow_pitch,
 						  PIXEL8S *lowhigh_band, int lowhigh_pitch,
 						  PIXEL8S *highlow_band, int highlow_pitch,
 						  PIXEL8S *highhigh_band, int highhigh_pitch,
@@ -13342,6 +13427,11 @@ void InvertSpatial8sTo16s(PIXEL8S *lowlow_band, int lowlow_pitch,
 	InvertHorizontalStrip16s(lowpass, lowpass_pitch,
 							 highpass, highpass_pitch,
 							 output, (int)output_row_size, strip);
+}
+
+void InvertSpatial8sTo16s(PIXEL8S *lowlow_band, int lowlow_pitch, PIXEL8S *lowhigh_band, int lowhigh_pitch, PIXEL8S *highlow_band, int highlow_pitch, PIXEL8S *highhigh_band, int highhigh_pitch, PIXEL16S *output_image, int output_pitch, ROI roi, PIXEL *buffer, int quantization[], PIXEL *line_buffer)
+{
+	g_cfhd_simd.invert_spatial8s_to16s(lowlow_band, lowlow_pitch, lowhigh_band, lowhigh_pitch, highlow_band, highlow_pitch, highhigh_band, highhigh_pitch, output_image, output_pitch, roi, buffer, quantization, line_buffer);
 }
 
 
@@ -14263,7 +14353,7 @@ InvertSpatialBottomRow16sToPackedYUV8u(PIXEL *lowlow_band[], int lowlow_band_pit
 }
 
 // Adapted from InvertHorizontalStrip16sRGB2YUV
-void InvertHorizontalStripRGB16sToPackedYUV8u(PIXEL *lowpass_band[],	// Horizontal lowpass coefficients
+void InvertHorizontalStripRGB16sToPackedYUV8u_scalar(PIXEL *lowpass_band[],	// Horizontal lowpass coefficients
 										 int lowpass_pitch[],		// Distance between rows in bytes
 										 PIXEL *highpass_band[],	// Horizontal highpass coefficients
 										 int highpass_pitch[],	// Distance between rows in bytes
@@ -14823,6 +14913,11 @@ void InvertHorizontalStripRGB16sToPackedYUV8u(PIXEL *lowpass_band[],	// Horizont
 	}
 
 	//_mm_empty();	// Clear the mmx register state
+}
+
+void InvertHorizontalStripRGB16sToPackedYUV8u(PIXEL *lowpass_band[], int lowpass_pitch[], PIXEL *highpass_band[], int highpass_pitch[], uint8_t *output_image, int output_pitch, ROI roi, int precision)
+{
+	g_cfhd_simd.invert_horizontal_strip_rgb16s_to_packed_yuv8u(lowpass_band, lowpass_pitch, highpass_band, highpass_pitch, output_image, output_pitch, roi, precision);
 }
 
 void

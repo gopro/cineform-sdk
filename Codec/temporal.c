@@ -69,7 +69,7 @@ extern TIMER tk_inverse;
 
 
 // Apply the temporal transform between two images producing 16-bit coefficients
-void FilterTemporal(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
+void FilterTemporal_scalar(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
 					PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch,
 					ROI roi)
 {
@@ -113,6 +113,11 @@ void FilterTemporal(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
 	}
 }
 
+void FilterTemporal(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch, ROI roi)
+{
+	g_cfhd_simd.filter_temporal(field1, pitch1, field2, pitch2, lowpass, lowpass_pitch, highpass, highpass_pitch, roi);
+}
+
 
 
 
@@ -122,7 +127,7 @@ void FilterTemporal(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
 
 
 // Apply the temporal transform between two images of 16-bit signed pixels
-void FilterTemporal16s(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
+void FilterTemporal16s_scalar(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
 					   PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch,
 					   ROI roi)
 {
@@ -212,6 +217,11 @@ void FilterTemporal16s(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
 #endif
 }
 
+void FilterTemporal16s(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch, ROI roi)
+{
+	g_cfhd_simd.filter_temporal16s(field1, pitch1, field2, pitch2, lowpass, lowpass_pitch, highpass, highpass_pitch, roi);
+}
+
 
 
 #if 0
@@ -275,6 +285,7 @@ void FilterTemporalQuant16s(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2
 
 	//_mm_empty();	// Clear the mmx register state
 }
+
 #endif
 
 
@@ -288,7 +299,7 @@ void FilterTemporalQuant16s(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2
 // This version reads the two rows at the same time
 
 // Perform the temporal transform on a pair of rows producing 16-bit coefficients
-void FilterTemporalRow8uTo16s(PIXEL8U *row1, PIXEL8U *row2, int length,
+void FilterTemporalRow8uTo16s_scalar(PIXEL8U *row1, PIXEL8U *row2, int length,
 							  PIXEL16S *lowpass, PIXEL16S *highpass,
 							  int offset)
 {
@@ -316,6 +327,11 @@ void FilterTemporalRow8uTo16s(PIXEL8U *row1, PIXEL8U *row2, int length,
 		lowpass[column] = SATURATE(temp);
 		highpass[column] = SATURATE(diff);
 	}
+}
+
+void FilterTemporalRow8uTo16s(PIXEL8U *row1, PIXEL8U *row2, int length, PIXEL16S *lowpass, PIXEL16S *highpass, int offset)
+{
+	g_cfhd_simd.filter_temporal_row8u_to16s(row1, row2, length, lowpass, highpass, offset);
 }
 
 #else
@@ -470,6 +486,7 @@ void FilterTemporalRowYUVTo16s(BYTE *row1, BYTE *row2, int frame_width,
 	}
 
 }
+
 #endif
 
 
@@ -479,7 +496,7 @@ void FilterTemporalRowYUVTo16s(BYTE *row1, BYTE *row2, int frame_width,
 
 
 // Apply the temporal transform to one channel in the even and odd rows
-void FilterTemporalRowYUYVChannelTo16s(uint8_t *row1, uint8_t *row2, int frame_width,
+void FilterTemporalRowYUYVChannelTo16s_scalar(uint8_t *row1, uint8_t *row2, int frame_width,
 									   int channel, PIXEL *lowpass, PIXEL *highpass,
 									   int offset, int precision, int limit_yuv)
 {
@@ -647,6 +664,11 @@ void FilterTemporalRowYUYVChannelTo16s(uint8_t *row1, uint8_t *row2, int frame_w
 	}
 }
 
+void FilterTemporalRowYUYVChannelTo16s(uint8_t *row1, uint8_t *row2, int frame_width, int channel, PIXEL *lowpass, PIXEL *highpass, int offset, int precision, int limit_yuv)
+{
+	g_cfhd_simd.filter_temporal_row_yuyv_channel_to16s(row1, row2, frame_width, channel, lowpass, highpass, offset, precision, limit_yuv);
+}
+
 
 
 
@@ -656,7 +678,7 @@ void FilterTemporalRowYUYVChannelTo16s(uint8_t *row1, uint8_t *row2, int frame_w
 
 
 // Apply the temporal transform to one channel in the even and odd rows
-void FilterTemporalRowUYVYChannelTo16s(uint8_t *row1, uint8_t *row2, int frame_width,
+void FilterTemporalRowUYVYChannelTo16s_scalar(uint8_t *row1, uint8_t *row2, int frame_width,
 									   int channel, PIXEL *lowpass, PIXEL *highpass,
 									   int offset, int precision, int limit_yuv)
 {
@@ -822,10 +844,15 @@ void FilterTemporalRowUYVYChannelTo16s(uint8_t *row1, uint8_t *row2, int frame_w
 	}
 }
 
+void FilterTemporalRowUYVYChannelTo16s(uint8_t *row1, uint8_t *row2, int frame_width, int channel, PIXEL *lowpass, PIXEL *highpass, int offset, int precision, int limit_yuv)
+{
+	g_cfhd_simd.filter_temporal_row_uyvy_channel_to16s(row1, row2, frame_width, channel, lowpass, highpass, offset, precision, limit_yuv);
+}
+
 
 
 // Invert the temporal transform between two images of 16-bit signed pixels
-void InvertTemporal16s(PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch,
+void InvertTemporal16s_scalar(PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch,
 					   PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, ROI roi)
 {
 #if _HIGHPASS_8S
@@ -880,6 +907,11 @@ void InvertTemporal16s(PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int h
 #endif
 }
 
+void InvertTemporal16s(PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch, PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, ROI roi)
+{
+	g_cfhd_simd.invert_temporal16s(lowpass, lowpass_pitch, highpass, highpass_pitch, field1, pitch1, field2, pitch2, roi);
+}
+
 // Apply the temporal transform between two images of 8-bit unsigned pixels
 void FilterTemporal8u(PIXEL8U *field1, int pitch1, PIXEL8U *field2, int pitch2,
 					  PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch,
@@ -928,7 +960,7 @@ void InvertTemporalTo8u(PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int 
 
 // Apply the forward temporal transform between the even and odd rows
 // of an interlaced frame.  This version supports in place computation.
-void FilterInterlaced(PIXEL *frame, int frame_pitch,
+void FilterInterlaced_scalar(PIXEL *frame, int frame_pitch,
 					  PIXEL *lowpass, int lowpass_pitch,
 					  PIXEL *highpass, int highpass_pitch,
 					  ROI roi)
@@ -990,6 +1022,11 @@ void FilterInterlaced(PIXEL *frame, int frame_pitch,
 	//_mm_empty();	// Clear the mmx register state
 }
 
+void FilterInterlaced(PIXEL *frame, int frame_pitch, PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch, ROI roi)
+{
+	g_cfhd_simd.filter_interlaced(frame, frame_pitch, lowpass, lowpass_pitch, highpass, highpass_pitch, roi);
+}
+
 
 
 
@@ -1003,7 +1040,7 @@ void FilterInterlaced(PIXEL *frame, int frame_pitch,
 
 
 // Apply inverse temporal transform to reconstruct two fields
-void InvertInterlaced16s(PIXEL *lowpass, int lowpass_pitch,
+void InvertInterlaced16s_scalar(PIXEL *lowpass, int lowpass_pitch,
 						 PIXEL *highpass, int highpass_pitch,
 						 PIXEL *even, int even_pitch,
 						 PIXEL *odd, int odd_pitch,
@@ -1047,6 +1084,11 @@ void InvertInterlaced16s(PIXEL *lowpass, int lowpass_pitch,
 	//_mm_empty();	// Clear the mmx register state
 }
 
+void InvertInterlaced16s(PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int highpass_pitch, PIXEL *even, int even_pitch, PIXEL *odd, int odd_pitch, ROI roi)
+{
+	g_cfhd_simd.invert_interlaced16s(lowpass, lowpass_pitch, highpass, highpass_pitch, even, even_pitch, odd, odd_pitch, roi);
+}
+
 
 
 
@@ -1058,7 +1100,7 @@ void InvertInterlaced16s(PIXEL *lowpass, int lowpass_pitch,
 // Apply the inverse temporal transform to reconstruct two fields with
 // 8-bit pixels from 16-bit signed lowpass and highpass coefficients.
 // This version is optimized using SSE2 instructions for the Pentium 4.
-void InvertInterlaced16sTo8u(PIXEL16S *lowpass, int lowpass_pitch,
+void InvertInterlaced16sTo8u_scalar(PIXEL16S *lowpass, int lowpass_pitch,
 							 PIXEL16S *highpass, int highpass_pitch,
 							 PIXEL8U *even_field, int even_pitch,
 							 PIXEL8U *odd_field, int odd_pitch, ROI roi)
@@ -1097,6 +1139,11 @@ void InvertInterlaced16sTo8u(PIXEL16S *lowpass, int lowpass_pitch,
 		even_field += even_pitch;
 		odd_field += odd_pitch;
 	}
+}
+
+void InvertInterlaced16sTo8u(PIXEL16S *lowpass, int lowpass_pitch, PIXEL16S *highpass, int highpass_pitch, PIXEL8U *even_field, int even_pitch, PIXEL8U *odd_field, int odd_pitch, ROI roi)
+{
+	g_cfhd_simd.invert_interlaced16s_to8u(lowpass, lowpass_pitch, highpass, highpass_pitch, even_field, even_pitch, odd_field, odd_pitch, roi);
 }
 
 
@@ -1195,6 +1242,7 @@ void InvertInterlaced16sToYUV(PIXEL16S *y_lowpass, int y_lowpass_pitch,
 		odd_field += field_pitch;
 	}
 }
+
 #endif
 
 
@@ -1204,7 +1252,7 @@ void InvertInterlaced16sToYUV(PIXEL16S *y_lowpass, int y_lowpass_pitch,
 
 
 // Invert the temporal bands from all channels and pack the output pixels
-void InvertInterlacedRow16sToYUV(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
+void InvertInterlacedRow16sToYUV_scalar(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
 								 uint8_t *output, int pitch, int output_width, int frame_width,
 								 int chroma_offset, int format)
 {
@@ -1441,10 +1489,15 @@ void InvertInterlacedRow16sToYUV(PIXEL *lowpass[], PIXEL *highpass[], int num_ch
 #endif
 }
 
+void InvertInterlacedRow16sToYUV(PIXEL *lowpass[], PIXEL *highpass[], int num_channels, uint8_t *output, int pitch, int output_width, int frame_width, int chroma_offset, int format)
+{
+	g_cfhd_simd.invert_interlaced_row16s_to_yuv(lowpass, highpass, num_channels, output, pitch, output_width, frame_width, chroma_offset, format);
+}
+
 
 
 // Invert the temporal bands from all channels and pack the output pixels into YUV format (this routine is SSE2 only)
-void InvertInterlacedRow16s10bitToYUV(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
+void InvertInterlacedRow16s10bitToYUV_scalar(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
 									  uint8_t *output, int pitch, int output_width, int frame_width,
 									  int chroma_offset)
 {
@@ -1691,8 +1744,13 @@ void InvertInterlacedRow16s10bitToYUV(PIXEL *lowpass[], PIXEL *highpass[], int n
 #endif
 }
 
+void InvertInterlacedRow16s10bitToYUV(PIXEL *lowpass[], PIXEL *highpass[], int num_channels, uint8_t *output, int pitch, int output_width, int frame_width, int chroma_offset)
+{
+	g_cfhd_simd.invert_interlaced_row16s10bit_to_yuv(lowpass, highpass, num_channels, output, pitch, output_width, frame_width, chroma_offset);
+}
+
 // Invert the temporal bands from all channels and pack the output pixels into UYVY format (this routine is SSE2 only)
-void InvertInterlacedRow16s10bitToUYVY(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
+void InvertInterlacedRow16s10bitToUYVY_scalar(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
 									   uint8_t *output, int pitch, int output_width, int frame_width,
 									   int chroma_offset)
 {
@@ -1953,6 +2011,11 @@ void InvertInterlacedRow16s10bitToUYVY(PIXEL *lowpass[], PIXEL *highpass[], int 
 #endif
 }
 
+void InvertInterlacedRow16s10bitToUYVY(PIXEL *lowpass[], PIXEL *highpass[], int num_channels, uint8_t *output, int pitch, int output_width, int frame_width, int chroma_offset)
+{
+	g_cfhd_simd.invert_interlaced_row16s10bit_to_uyvy(lowpass, highpass, num_channels, output, pitch, output_width, frame_width, chroma_offset);
+}
+
 
 
 
@@ -1963,7 +2026,7 @@ void InvertInterlacedRow16s10bitToUYVY(PIXEL *lowpass[], PIXEL *highpass[], int 
 /***SSE2 Only***/
 
 // Invert the temporal bands from one channel and output sixteen bit pixels
-void InvertInterlacedRow16sToRow16u(PIXEL *lowpass, PIXEL *highpass,
+void InvertInterlacedRow16sToRow16u_scalar(PIXEL *lowpass, PIXEL *highpass,
 									PIXEL16U *output, int pitch, int output_width,
 									int frame_width, int chroma_offset, int precision)
 {
@@ -2039,6 +2102,11 @@ void InvertInterlacedRow16sToRow16u(PIXEL *lowpass, PIXEL *highpass,
 		}	}
 }
 
+void InvertInterlacedRow16sToRow16u(PIXEL *lowpass, PIXEL *highpass, PIXEL16U *output, int pitch, int output_width, int frame_width, int chroma_offset, int precision)
+{
+	g_cfhd_simd.invert_interlaced_row16s_to_row16u(lowpass, highpass, output, pitch, output_width, frame_width, chroma_offset, precision);
+}
+
 
 static unsigned int g_seed = 1;
 
@@ -2064,7 +2132,7 @@ static unsigned int g_seed = 1;
 
 
 // Invert the temporal bands from all channels and pack the output pixels
-void InvertInterlacedRow16s(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
+void InvertInterlacedRow16s_scalar(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
 							uint8_t *output, int pitch, int output_width, int frame_width,
 							char *buffer, size_t buffer_size,
 							int format, int colorspace, int chroma_offset, int precision, int row)
@@ -2305,11 +2373,16 @@ void InvertInterlacedRow16s(PIXEL *lowpass[], PIXEL *highpass[], int num_channel
 	START(tk_inverse);
 }
 
+void InvertInterlacedRow16s(PIXEL *lowpass[], PIXEL *highpass[], int num_channels, uint8_t *output, int pitch, int output_width, int frame_width, char *buffer, size_t buffer_size, int format, int colorspace, int chroma_offset, int precision, int row)
+{
+	g_cfhd_simd.invert_interlaced_row16s(lowpass, highpass, num_channels, output, pitch, output_width, frame_width, buffer, buffer_size, format, colorspace, chroma_offset, precision, row);
+}
+
 
 
 // This routine is SSE2 only
 // Invert the temporal bands from all channels and pack the output pixels
-void InvertInterlacedRow16sToV210(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
+void InvertInterlacedRow16sToV210_scalar(PIXEL *lowpass[], PIXEL *highpass[], int num_channels,
 								  uint8_t *output, int pitch, int output_width, int frame_width,
 								  char *buffer, size_t buffer_size, int format, int chroma_offset, int precision)
 {
@@ -2550,6 +2623,11 @@ void InvertInterlacedRow16sToV210(PIXEL *lowpass[], PIXEL *highpass[], int num_c
 	START(tk_inverse);
 }
 
+void InvertInterlacedRow16sToV210(PIXEL *lowpass[], PIXEL *highpass[], int num_channels, uint8_t *output, int pitch, int output_width, int frame_width, char *buffer, size_t buffer_size, int format, int chroma_offset, int precision)
+{
+	g_cfhd_simd.invert_interlaced_row16s_to_v210(lowpass, highpass, num_channels, output, pitch, output_width, frame_width, buffer, buffer_size, format, chroma_offset, precision);
+}
+
 
 // Invert the temporal bands from all channels and pack the output pixels
 void InvertInterlacedRow8sToYUV(PIXEL8S *lowpass[], PIXEL8S *highpass[], int num_channels,
@@ -2567,7 +2645,7 @@ void InvertInterlacedRow8sToYUV(PIXEL8S *lowpass[], PIXEL8S *highpass[], int num
 
 
 // Invert the temporal transform between two images of 16-bit signed pixels
-void InvertTemporal16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int lowpass_pitch,
+void InvertTemporal16s8sTo16s_scalar(PIXEL *lowpass, int lowpass_quantization, int lowpass_pitch,
 							  PIXEL8S *highpass, int highpass_quantization, int highpass_pitch,
 							  PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, ROI roi)
 {
@@ -2617,6 +2695,11 @@ void InvertTemporal16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int lowp
 	}
 }
 
+void InvertTemporal16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int lowpass_pitch, PIXEL8S *highpass, int highpass_quantization, int highpass_pitch, PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, ROI roi)
+{
+	g_cfhd_simd.invert_temporal16s8s_to16s(lowpass, lowpass_quantization, lowpass_pitch, highpass, highpass_quantization, highpass_pitch, field1, pitch1, field2, pitch2, roi);
+}
+
 
 
 
@@ -2626,7 +2709,7 @@ void InvertTemporal16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int lowp
 
 // Invert the temporal transform between two images of 16-bit signed pixels
 // and dequantize the results
-void InvertTemporalQuant16s(PIXEL *lowpass, int lowpass_quantization, int lowpass_pitch,
+void InvertTemporalQuant16s_scalar(PIXEL *lowpass, int lowpass_quantization, int lowpass_pitch,
 							PIXEL *highpass, int highpass_quantization, int highpass_pitch,
 							PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, ROI roi,
 							PIXEL *buffer, size_t buffer_size, int precision)
@@ -2708,6 +2791,11 @@ void InvertTemporalQuant16s(PIXEL *lowpass, int lowpass_quantization, int lowpas
 	}
 }
 
+void InvertTemporalQuant16s(PIXEL *lowpass, int lowpass_quantization, int lowpass_pitch, PIXEL *highpass, int highpass_quantization, int highpass_pitch, PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, ROI roi, PIXEL *buffer, size_t buffer_size, int precision)
+{
+	g_cfhd_simd.invert_temporal_quant16s(lowpass, lowpass_quantization, lowpass_pitch, highpass, highpass_quantization, highpass_pitch, field1, pitch1, field2, pitch2, roi, buffer, buffer_size, precision);
+}
+
 
 
 
@@ -2718,7 +2806,7 @@ void InvertTemporalQuant16s(PIXEL *lowpass, int lowpass_quantization, int lowpas
 
 // Invert the temporal transform between two images of 16-bit signed pixels
 // Version optimized for the integer SSE2 instructions of the Pentium 4
-void InvertTemporalQuant16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int lowpass_pitch,
+void InvertTemporalQuant16s8sTo16s_scalar(PIXEL *lowpass, int lowpass_quantization, int lowpass_pitch,
 								   PIXEL8S *highpass, int highpass_quantization, int highpass_pitch,
 								   PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, ROI roi,
 								   PIXEL *buffer, size_t buffer_size)
@@ -2777,6 +2865,11 @@ void InvertTemporalQuant16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int
 	}
 
 	////_mm_empty();
+}
+
+void InvertTemporalQuant16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int lowpass_pitch, PIXEL8S *highpass, int highpass_quantization, int highpass_pitch, PIXEL *field1, int pitch1, PIXEL *field2, int pitch2, ROI roi, PIXEL *buffer, size_t buffer_size)
+{
+	g_cfhd_simd.invert_temporal_quant16s8s_to16s(lowpass, lowpass_quantization, lowpass_pitch, highpass, highpass_quantization, highpass_pitch, field1, pitch1, field2, pitch2, roi, buffer, buffer_size);
 }
 
 
@@ -2867,13 +2960,14 @@ void InvertTemporalRow16s8sTo16s(PIXEL *lowpass, PIXEL8S *highpass,
 		odd[column] = (low + high)/2;
 	}
 }
+
 #endif
 
 
 #if 0
 // Invert the temporal transform between two rows of 16-bit signed pixels.
 // This routine assumes that the coefficients have already been dequantized.
-void InvertTemporalRow16s(PIXEL *lowpass, PIXEL *highpass,
+void InvertTemporalRow16s_scalar(PIXEL *lowpass, PIXEL *highpass,
 						  PIXEL *even, PIXEL *odd, int width)
 {
 	// Number of elements processed per column iteration
@@ -2901,6 +2995,11 @@ void InvertTemporalRow16s(PIXEL *lowpass, PIXEL *highpass,
 		even[column] = (low - high)/2;
 		odd[column] = (low + high)/2;
 	}
+}
+
+void InvertTemporalRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *even, PIXEL *odd, int width)
+{
+	g_cfhd_simd.invert_temporal_row16s(lowpass, highpass, even, odd, width);
 }
 #endif
 
@@ -2948,6 +3047,7 @@ void InvertTemporalQuarterRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *even, P
 }
 
 
+
 #endif
 
 
@@ -2963,7 +3063,7 @@ void InvertTemporalQuarterRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *even, P
 
 
 
-void InvertTemporalQuarterEvenRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *output, int width, int precision)
+void InvertTemporalQuarterEvenRow16s_scalar(PIXEL *lowpass, PIXEL *highpass, PIXEL *output, int width, int precision)
 {
 	int column_step = 40;	// Number of elements processed per column iteration
 	int post_column;		// Column where end of row processing begins
@@ -2997,6 +3097,10 @@ void InvertTemporalQuarterEvenRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *out
 	}
 }
 
+void InvertTemporalQuarterEvenRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *output, int width, int precision)
+{
+	g_cfhd_simd.invert_temporal_quarter_even_row16s(lowpass, highpass, output, width, precision);
+}
 
 
 
@@ -3005,7 +3109,8 @@ void InvertTemporalQuarterEvenRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *out
 
 
 
-void InvertTemporalQuarterOddRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *output, int width, int precision)
+
+void InvertTemporalQuarterOddRow16s_scalar(PIXEL *lowpass, PIXEL *highpass, PIXEL *output, int width, int precision)
 {
 	int column_step = 40;	// Number of elements processed per column iteration
 	int post_column;		// Column where end of row processing begins
@@ -3039,9 +3144,14 @@ void InvertTemporalQuarterOddRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *outp
 	}
 }
 
+void InvertTemporalQuarterOddRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *output, int width, int precision)
+{
+	g_cfhd_simd.invert_temporal_quarter_odd_row16s(lowpass, highpass, output, width, precision);
+}
+
 
 // Descale and pack the pixels in each output row
-void CopyQuarterRowToBuffer(PIXEL **input,
+void CopyQuarterRowToBuffer_scalar(PIXEL **input,
 							int num_channels,
 							uint8_t *output,
 							int width,
@@ -3100,4 +3210,9 @@ void CopyQuarterRowToBuffer(PIXEL **input,
 			*(yuv_output_ptr++) = v;
 		}
 	}
+}
+
+void CopyQuarterRowToBuffer(PIXEL **input, int num_channels, uint8_t *output, int width, int precision, int format)
+{
+	g_cfhd_simd.copy_quarter_row_to_buffer(input, num_channels, output, width, precision, format);
 }

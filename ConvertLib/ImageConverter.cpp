@@ -29,6 +29,7 @@
 
 #include "ColorFlags.h"
 #include "ImageConverter.h"
+#include "cfhd_simd.h"
 //#include "ConvertLib.h"
 
 #if !defined(_WIN64) // certain SIMD instructions are NOT supported in Win64...
@@ -1718,9 +1719,32 @@ void CImageConverterRGBToNV12::Convert8bitRGBAToNV12(uint8_t *src_row_ptr, uint8
 	}
 }
 
+#if CFHD_HAS_X86_SSE2
+extern "C" void Convert8bitRGBAToNV12_row_sse2(
+	uint8_t *src_row_ptr, uint8_t *src_row_ptr_next,
+	uint8_t *dst_luma_row_ptr, uint8_t *dst_luma_row_ptr_next,
+	uint8_t *dst_chroma_row_ptr, uint32_t pixWidth,
+	uint32_t rIndex, uint32_t gIndex, uint32_t bIndex,
+	uint16_t C_yr, uint16_t C_yg, uint16_t C_yb,
+	uint16_t C_ur, uint16_t C_ug, uint16_t C_ub,
+	uint16_t C_vr, uint16_t C_vg, uint16_t C_vb,
+	uint16_t luma_offset, uint16_t chroma_offset, uint32_t precision);
+#endif
+
 // Converts a row of RGBA pixels to NV12
 void CImageConverterRGBToNV12::Convert8bitRGBAToNV12_SSE2(uint8_t *src_row_ptr, uint8_t *src_row_ptr_next, uint8_t *dst_luma_row_ptr, uint8_t *dst_luma_row_ptr_next, uint8_t *dst_chroma_row_ptr, uint32_t pixWidth)
 {
+#if CFHD_HAS_X86_SSE2
+	if (cfhd_simd_active_backend() != CFHD_SIMD_BACKEND_SCALAR)
+	{
+		Convert8bitRGBAToNV12_row_sse2(
+			src_row_ptr, src_row_ptr_next, dst_luma_row_ptr, dst_luma_row_ptr_next,
+			dst_chroma_row_ptr, pixWidth, rIndex, gIndex, bIndex,
+			C_yr, C_yg, C_yb, C_ur, C_ug, C_ub, C_vr, C_vg, C_vb,
+			luma_offset, chroma_offset, precision);
+		return;
+	}
+#endif
 	Convert8bitRGBAToNV12(src_row_ptr, src_row_ptr_next, dst_luma_row_ptr, dst_luma_row_ptr_next, dst_chroma_row_ptr, pixWidth);
 }
 
