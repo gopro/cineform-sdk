@@ -21,6 +21,7 @@
 
 #include "config.h"
 #include "timing.h"
+#include "cfhd_simd.h"
 
 #ifndef DEBUG
 #define DEBUG  (1 && _DEBUG)
@@ -782,86 +783,12 @@ void FilterTemporalRow8uTo16s(PIXEL8U *row1, PIXEL8U *row2, int length,
 
 
 
-// Perform the temporal transform on a pair of rows of 16-bit coefficients
-void FilterTemporalRow16s(PIXEL *row1, PIXEL *row2, int length,
-						  PIXEL *lowpass, PIXEL *highpass, int offset)
+// Perform the temporal transform on a pair of rows of 16-bit coefficients (portable scalar)
+void FilterTemporalRow16s_scalar(PIXEL *row1, PIXEL *row2, int length,
+                                 PIXEL *lowpass, PIXEL *highpass, int offset)
 {
-	int column_step = 8;
-	int post_column = length - (length % column_step);
-	int column;
+	int column = 0;
 
-#if (1 && XMMOPT)
-
-	__m128i *input1_ptr = (__m128i *)row1;
-	__m128i *input2_ptr = (__m128i *)row2;
-	__m128i *lowpass_ptr = (__m128i *)lowpass;
-	__m128i *highpass_ptr = (__m128i *)highpass;
-
-	__m128i temp1_epi16;
-	__m128i diff1_epi16;
-	//__m128i temp2_epi16;
-	//__m128i diff2_epi16;
-
-	__m128i input1_epi16;
-	__m128i input2_epi16;
-
- #if _ENCODE_CHROMA_OFFSET
-	__m128i offset_epi16 = _mm_set1_epi16(offset);
- #endif
-#else
-	assert(0); // running non-optimized code
-#endif
-
-	column = 0;
-
-#if (1 && XMMOPT)
-
-	// Check that the pointers to the groups of pixels are properly aligned
-	assert(ISALIGNED16(input1_ptr));
-	assert(ISALIGNED16(input2_ptr));
-
-	// Check that the output pointers are properly aligned
-	assert(ISALIGNED16(lowpass_ptr));
-	assert(ISALIGNED16(highpass_ptr));
-
-	// Preload the input values (which may be overwritten)
-	input1_epi16 = _mm_load_si128(input1_ptr++);
-	input2_epi16 = _mm_load_si128(input2_ptr++);
-
-	for (; column < post_column; column += column_step)
-	{
-		__m128i input3_epi16;
-		__m128i input4_epi16;
-
-		// Preload the next set of input values
-		input3_epi16 = _mm_load_si128(input1_ptr++);
-		input4_epi16 = _mm_load_si128(input2_ptr++);
-
-#if _ENCODE_CHROMA_OFFSET
-		// Subtract the offset
-		input1_epi16 = _mm_subs_epi16(input1_epi16, offset_epi16);
-		input2_epi16 = _mm_subs_epi16(input2_epi16, offset_epi16);
-#endif
-		// Compute and store the sum of the pixels in each row
-		temp1_epi16 = _mm_adds_epi16(input1_epi16, input2_epi16);
-		_mm_store_si128(lowpass_ptr++, temp1_epi16);
-
-		// Compute the differences between the pixels in each row
-		diff1_epi16 = _mm_subs_epi16(input2_epi16, input1_epi16);
-
-		// Store the differences between the pixels in each row
-		_mm_store_si128(highpass_ptr++, diff1_epi16);
-
-		// Use the preloaded pixels for the next loop iteration
-		input1_epi16 = input3_epi16;
-		input2_epi16 = input4_epi16;
-	}
-
-	// Should have exited the loop at the post processing column
-	assert(column == post_column);
-#endif
-
-	// Process the rest of the pixels in the pair of rows
 	for (; column < length; column++)
 	{
 #if _ENCODE_CHROMA_OFFSET
@@ -877,6 +804,12 @@ void FilterTemporalRow16s(PIXEL *row1, PIXEL *row2, int length,
 		lowpass[column] = SATURATE(temp);
 		highpass[column] = SATURATE(diff);
 	}
+}
+
+void FilterTemporalRow16s(PIXEL *row1, PIXEL *row2, int length,
+						  PIXEL *lowpass, PIXEL *highpass, int offset)
+{
+	g_cfhd_simd.filter_temporal_row_16s(row1, row2, length, lowpass, highpass, offset);
 }
 
 

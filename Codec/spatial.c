@@ -21,6 +21,7 @@
 
 #include "config.h"
 #include "timing.h"
+#include "cfhd_simd.h"
 
 #ifndef DEBUG
 #define DEBUG  (1 && _DEBUG)
@@ -226,32 +227,14 @@ static void PrescaleLowpassRow16s(PIXEL *input, PIXEL *output, int width)
 
 // Apply the lowpass and highpass horizontal filters to one row
 // Original version with the loop unrolled to allow use of prefetched loads
-void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width)
+void FilterHorizontalRow16s_scalar(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width)
 {
-	int column_step = 16;				// Number of input pixels processed per loop iteration
-	int last_column = width - 2;		// Column at which right border processing is done
-
-	// The post column is the column at which end of column processing must begin
-	int post_column = last_column - (last_column % column_step);
-
+	int last_column = width - 2;
 	int32_t sum;
-
-	// Start at the left end of the row
 	PIXEL *lowptr = lowpass;
 	PIXEL *highptr = highpass;
 	int column = 0;
-
-#if (1 && XMMOPT)
-	__m128i *input_ptr = (__m128i *)input;
-	__m128i *lowpass_ptr;
-	__m128i *highpass_ptr;
-	__m128i input1_epi16;
-	__m128i mask_epi16;
-#endif
-
 	int highpass_value;
-
-	// The highpass filter on the left border uses different coefficients
 	sum = 0;
 	sum +=  5 * input[column + 0];
 	sum -= 11 * input[column + 1];
@@ -262,255 +245,14 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	sum += ROUNDING(sum,8);
 	sum = DivideByShift(sum, 3);
 	highpass_value = SATURATE(sum);
-
-#if (1 && XMMOPT)
-	// Set the input pointer for the fast loop
-	input_ptr = (__m128i *)&input[column];
-
-	// Check that the pointer to the next group of pixels is properly aligned
-	assert(ISALIGNED16(input_ptr));
-
-	// Preload the first set of four pixels for fast processing
-	input1_epi16 = _mm_load_si128(input_ptr++);
-
-	// Initialize the output pointers
-	lowpass_ptr = (__m128i *)lowptr;
-	highpass_ptr = (__m128i *)highptr;
-
-	// Check that the output pointers are properly aligned
-	assert(ISALIGNED16(lowpass_ptr));
-	assert(ISALIGNED16(highpass_ptr));
-
-	// Intialize the mask used for downsampling the convolution results
-	mask_epi16 = _mm_set1_epi32(0x0000FFFF);
-
-	// Process two sets of four input pixels to get one set of four output pixels
-	for (; column < post_column; column += column_step)
-	{
-		__m128i input2_epi16;
-		__m128i shift2_epi16;
-		__m128i half_epi16;		// Half of the divisor for rounding
-		__m128i sum1_epi16;
-		__m128i sum2_epi16;
-		__m128i sum1b_epi16;
-		__m128i sum2b_epi16;
-		__m128i low1_epi16;
-		__m128i low2_epi16;
-
-
-		/***** Process the first four output points *****/
-
-		// Initialize the highpass sum
-		sum1_epi16 = _mm_setzero_si128();
-
-		// Apply the first filter coefficient to each pixel and sum the result
-		sum1_epi16 = _mm_subs_epi16(sum1_epi16, input1_epi16);
-
-		// Check that the pointer to the next group of pixels is properly aligned
-		assert(ISALIGNED16(input_ptr));
-
-		// Load the next eight pixels
-		input2_epi16 = _mm_load_si128(input_ptr++);
-
-		// Initialize the lowpass sum
-		low1_epi16 = input1_epi16;
-
-		// Shift the first pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 7*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the second filter coefficient to each pixel and sum the result
-		sum1_epi16 = _mm_subs_epi16(sum1_epi16, input1_epi16);
-
-		// Add adjacent points to compute the lowpass sum
-		low1_epi16 = _mm_adds_epi16(low1_epi16, input1_epi16);
-
-		// Expand the lowpass output points to a full doubleword
-#if 1
-		low1_epi16 = _mm_slli_epi32(low1_epi16, 16);
-		low1_epi16 = _mm_srai_epi32(low1_epi16, 16);
-#else
-		low1_epi16 = _mm_and_si128(low1_epi16, mask_epi16);
-#endif
-		// Shift the second pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 6*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the third filter coefficient to each pixel and sum the result
-		//sum1_epi16 = _mm_adds_epi16(sum1_epi16, _mm_slli_epi16(input1_epi16, 3));
-		sum1b_epi16 = input1_epi16;
-
-		// Shift the third pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 5*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the fourth filter coefficient to each pixel and sum the result
-		//sum1_epi16 = _mm_subs_epi16(sum1_epi16, _mm_slli_epi16(input1_epi16, 3));
-		sum1b_epi16 = _mm_subs_epi16(sum1b_epi16, input1_epi16);
-
-		// Shift the fourth pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 4*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the fifth filter coefficient to each pixel and sum the result
-		sum1_epi16 = _mm_adds_epi16(sum1_epi16, input1_epi16);
-
-		// Shift the fifth pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 3*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the sixth (last) filter coefficient to each pixel and sum the result
-		sum1_epi16 = _mm_adds_epi16(sum1_epi16, input1_epi16);
-
-		//DAN20050915 -- reversibility
-		half_epi16 = _mm_set1_epi16(4);
-		sum1_epi16 = _mm_adds_epi16(sum1_epi16, half_epi16);
-		sum1_epi16 = _mm_srai_epi16(sum1_epi16, 3);
-
-		sum1_epi16 = _mm_adds_epi16(sum1_epi16, sum1b_epi16);
-
-		// Expand the even output points to a full doubleword
-		sum1_epi16 = _mm_slli_epi32(sum1_epi16, 16);
-		sum1_epi16 = _mm_srai_epi32(sum1_epi16, 16);
-
-		// The second eight input points become the current input points
-		input1_epi16 = input2_epi16;
-
-
-		/***** Process the second four output points *****/
-
-		// Initialize the highpass sum
-		sum2_epi16 = _mm_setzero_si128();
-
-		// Apply the first filter coefficient to each pixel and sum the result
-		sum2_epi16 = _mm_subs_epi16(sum2_epi16, input1_epi16);
-
-		// Check that the pointer to the next group of pixels is properly aligned
-		assert(ISALIGNED16(input_ptr));
-
-		// Load the next eight pixels
-		input2_epi16 = _mm_load_si128(input_ptr++);
-
-		// Initialize the lowpass sum
-		low2_epi16 = input1_epi16;
-
-		// Shift the first pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 7*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the second filter coefficient to each pixel and sum the result
-		sum2_epi16 = _mm_subs_epi16(sum2_epi16, input1_epi16);
-
-		// Add adjacent points to compute the lowpass sum
-		low2_epi16 = _mm_adds_epi16(low2_epi16, input1_epi16);
-
-		// Expand the lowpass output points to a full doubleword
-#if 1
-		low2_epi16 = _mm_slli_epi32(low2_epi16, 16);
-		low2_epi16 = _mm_srai_epi32(low2_epi16, 16);
-#else
-		low2_epi16 = _mm_and_si128(low2_epi16, mask_epi16);
-#endif
-		// Shift the second pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 6*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the third filter coefficient to each pixel and sum the result
-		//sum2_epi16 = _mm_adds_epi16(sum2_epi16, _mm_slli_epi16(input1_epi16, 3));
-		sum2b_epi16 = input1_epi16;
-
-		// Shift the third pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 5*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the fourth filter coefficient to each pixel and sum the result
-		//sum2_epi16 = _mm_subs_epi16(sum2_epi16, _mm_slli_epi16(input1_epi16, 3));
-		sum2b_epi16 = _mm_subs_epi16(sum2b_epi16, input1_epi16);
-
-		// Shift the fourth pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 4*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the fifth filter coefficient to each pixel and sum the result
-		sum2_epi16 = _mm_adds_epi16(sum2_epi16, input1_epi16);
-
-		// Shift the fifth pixel from the second set into the working set
-		shift2_epi16 = _mm_slli_si128(input2_epi16, 3*2);
-		input1_epi16 = _mm_srli_si128(input1_epi16, 1*2);
-		input1_epi16 = _mm_or_si128(input1_epi16, shift2_epi16);
-
-		// Apply the sixth (last) filter coefficient to each pixel and sum the result
-		sum2_epi16 = _mm_adds_epi16(sum2_epi16, input1_epi16);
-
-		//DAN20050915 -- reversibility
-		sum2_epi16 = _mm_adds_epi16(sum2_epi16, half_epi16);
-		sum2_epi16 = _mm_srai_epi16(sum2_epi16, 3);
-
-		sum2_epi16 = _mm_adds_epi16(sum2_epi16, sum2b_epi16);
-
-		// Expand the even output points to a full doubleword
-		sum2_epi16 = _mm_slli_epi32(sum2_epi16, 16);
-		sum2_epi16 = _mm_srai_epi32(sum2_epi16, 16);
-
-
-		/***** Combine the output points *****/
-
-		low1_epi16 = _mm_packs_epi32(low1_epi16, low2_epi16);
-		sum1_epi16 = _mm_packs_epi32(sum1_epi16, sum2_epi16);
-
-
-		// Store the four lowpass output points
-		_mm_store_si128(lowpass_ptr++, low1_epi16);
-
-		// Get the last highpass coefficient in the group
-		sum2_epi16 = _mm_srli_si128(sum1_epi16, 7*2);
-
-		// Shift the extra highpass coefficient into the output
-		sum1_epi16 = _mm_slli_si128(sum1_epi16, 1*2);
-		sum1_epi16 = _mm_insert_epi16(sum1_epi16, highpass_value, 0);
-
-		// Save the last highpass coefficient for the next loop iteration
-		highpass_value = _mm_cvtsi128_si32(sum2_epi16);
-
-		// Store the four highpass output points
-		_mm_store_si128(highpass_ptr++, sum1_epi16);
-
-		// The second set of eight input pixels becomes the working set
-		input1_epi16 = input2_epi16;
-	}
-
-	// Should have exited the loop at the post processing column
-	assert(column == post_column);
-
-	lowptr = (PIXEL *)lowpass_ptr;
-	highptr = (PIXEL *)highpass_ptr;
-
-#else
 	sum = input[column] + input[column + 1];
 	*(lowptr++) = SATURATE(sum);
 	*(highptr++) = SATURATE(highpass_value);
-	column+=2;
-#endif
-
-	// Process the last group of columns as a special case to handle the border
+	column += 2;
 	for (; column < last_column; column += 2)
 	{
-		// Compute the lowpass sum
 		sum = input[column] + input[column + 1];
-
-		// Store the lowpass sum
 		*(lowptr++) = SATURATE(sum);
-
-		// Compute the highpass sum
 		sum = 0;
 		sum -= input[column - 2];
 		sum -= input[column - 1];
@@ -520,20 +262,11 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 		sum = DivideByShift(sum, 3);
 		sum += input[column + 0];
 		sum -= input[column + 1];
-
-		// Store the highpass sum
 		*(highptr++) = SATURATE(sum);
 	}
-
-	// Should be at the last column
 	assert(column == last_column);
-
-	// Compute the last lowpass value
 	sum = input[column] + input[column + 1];
-
 	*(lowptr++) = SATURATE(sum);
-
-	// Compute the last highpass value using the special border coefficients
 	sum = 0;
 	sum += 11 * input[column + 0];
 	sum -=  5 * input[column + 1];
@@ -541,10 +274,14 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	sum -=  4 * input[column - 2];
 	sum +=  1 * input[column - 3];
 	sum +=  1 * input[column - 4];
-	sum +=  ROUNDING(sum,8);
+	sum += ROUNDING(sum,8);
 	sum = DivideByShift(sum, 3);
-
 	*(highptr++) = SATURATE(sum);
+}
+
+void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int width)
+{
+	g_cfhd_simd.filter_horizontal_row_16s(input, lowpass, highpass, width);
 }
 
 #elif 1

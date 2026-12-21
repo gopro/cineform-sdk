@@ -3,7 +3,7 @@
 *  @brief x86 SSE2 quantization and dequantization kernels.
 *
 *  Separated from Codec/quantize.c so the portable core stays ISA-neutral.
-*  Only compiled on x86/x64 builds with _XMMOPT=1 (CFHD_HAS_X86_SSE2).
+*  Only compiled on x86/x64 targets (CFHD_HAS_X86_SSE2).
 *
 *  (C) Copyright 2017 GoPro Inc (http://gopro.com/).
 *

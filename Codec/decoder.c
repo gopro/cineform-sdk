@@ -21,6 +21,7 @@
 */
 
 #include "config.h"
+#include "cfhd_simd.h"
 #include "timing.h"
 #if WARPSTUFF
 #include "WarpLib.h"
@@ -556,6 +557,7 @@ size_t DecoderSize()
 }
 void InitDecoder(DECODER *decoder, FILE *logfile, CODESET *cs)
 {
+	cfhd_simd_init();
 #if (0 && DEBUG)
 	if (logfile) {
 		fprintf(logfile, "InitDecoder, decoder: 0x%p\n", decoder);

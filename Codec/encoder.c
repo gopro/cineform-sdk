@@ -21,6 +21,7 @@
 
 
 #include "config.h"
+#include "cfhd_simd.h"
 #include "timing.h"
 
 #ifdef _WIN32
@@ -235,6 +236,8 @@ uint32_t gencrc(unsigned char *buf, int len)
 void InitEncoder(ENCODER *encoder, FILE *logfile, CODESET *cs)
 {
 	int i; 
+
+	cfhd_simd_init();
 
 	// Clear everything then set the logfile
 	memset(encoder, 0, sizeof(ENCODER));
