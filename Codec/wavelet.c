@@ -239,6 +239,9 @@ void InitWavelet(IMAGE *wavelet, int width, int height, int level, int type, int
 	// Initialize the amount of quantization applied to each band before encoding
 	for (i = 0; i < IMAGE_NUM_BANDS; i++)
 		wavelet->quantization[i] = 1;
+	// Prequant divisor default; the encoder overwrites it per frame in
+	// SetTransformQuantization().  2 matches the old process wide default.
+	wavelet->midpoint_prequant = 2;
 #endif
 
 	// Initialize the wavelet to display the highpass bands as gray images
@@ -2474,7 +2477,7 @@ IMAGE *TransformForwardSpatial(IMAGE *image, int band, IMAGE *wavelet, int level
 			// Any additional prescaling that is required is included in the quantization
 			FilterSpatialQuantDifferenceLL16s(image->band[band], image->pitch, wavelet->band[0], wavelet->pitch,
 				wavelet->band[1], wavelet->pitch, wavelet->band[2], wavelet->pitch, wavelet->band[3], wavelet->pitch,
-				buffer, buffer_size, roi, quantization);
+				buffer, buffer_size, roi, quantization, wavelet->midpoint_prequant);
 		}
 		else
 		{
@@ -2483,7 +2486,7 @@ IMAGE *TransformForwardSpatial(IMAGE *image, int band, IMAGE *wavelet, int level
 				// Prescale the input to avoid overflow with 10-bit video sources
 				FilterSpatialV210Quant16s(image->band[band], image->pitch, wavelet->band[0], wavelet->pitch,
 					wavelet->band[1], wavelet->pitch, wavelet->band[2], wavelet->pitch, wavelet->band[3], wavelet->pitch,
-					buffer, buffer_size, roi, quantization);
+					buffer, buffer_size, roi, quantization, wavelet->midpoint_prequant);
 			}
 			else
 			{
@@ -2492,7 +2495,7 @@ IMAGE *TransformForwardSpatial(IMAGE *image, int band, IMAGE *wavelet, int level
 				// Any additional prescaling that is required is included in the quantization
 				FilterSpatialQuant16s(image->band[band], image->pitch, wavelet->band[0], wavelet->pitch,
 					wavelet->band[1], wavelet->pitch, wavelet->band[2], wavelet->pitch, wavelet->band[3], wavelet->pitch,
-					buffer, buffer_size, roi, quantization);
+					buffer, buffer_size, roi, quantization, wavelet->midpoint_prequant);
 			}
 		}
 	}
@@ -2512,7 +2515,7 @@ IMAGE *TransformForwardSpatial(IMAGE *image, int band, IMAGE *wavelet, int level
 				// Prescale the input to avoid overflow with 10-bit video sources
 				FilterSpatialV210Quant16s(image->band[band], image->pitch, wavelet->band[0], wavelet->pitch,
 					wavelet->band[1], wavelet->pitch, wavelet->band[2], wavelet->pitch, wavelet->band[3], wavelet->pitch,
-					buffer, buffer_size, roi, quantization);
+					buffer, buffer_size, roi, quantization, wavelet->midpoint_prequant);
 			}
 			else
 			{
@@ -2524,12 +2527,12 @@ IMAGE *TransformForwardSpatial(IMAGE *image, int band, IMAGE *wavelet, int level
 													// to produce the some output, so use the one that supports SSE2.
 				FilterSpatialQuant16s(image->band[band], image->pitch, wavelet->band[0], wavelet->pitch,
 					wavelet->band[1], wavelet->pitch, wavelet->band[2], wavelet->pitch, wavelet->band[3], wavelet->pitch,
-					buffer, buffer_size, roi, quantization);
+					buffer, buffer_size, roi, quantization, wavelet->midpoint_prequant);
 			}
 #else
 			FilterSpatialQuant16s(image->band[band], image->pitch, wavelet->band[0], wavelet->pitch,
 				wavelet->band[1], wavelet->pitch, wavelet->band[2], wavelet->pitch, wavelet->band[3], wavelet->pitch,
-				buffer, buffer_size, roi, quantization);
+				buffer, buffer_size, roi, quantization, wavelet->midpoint_prequant);
 #endif
 		}
 		else
@@ -2541,7 +2544,7 @@ IMAGE *TransformForwardSpatial(IMAGE *image, int band, IMAGE *wavelet, int level
 		// Any additional prescaling that is required is included in the quantization
 		FilterSpatialQuant16s(image->band[band], image->pitch, wavelet->band[0], wavelet->pitch,
 			wavelet->band[1], wavelet->pitch, wavelet->band[2], wavelet->pitch, wavelet->band[3], wavelet->pitch,
-			buffer, buffer_size, roi, image->scale[band], prescale, 0, quantization);
+			buffer, buffer_size, roi, image->scale[band], prescale, 0, quantization, wavelet->midpoint_prequant);
 #endif
 	}
 
@@ -2897,7 +2900,7 @@ void TransformForwardSpatialYUV(uint8_t *input, int input_pitch, FRAME_INFO *fra
 									 highlow_band, wavelet->pitch,
 									 highhigh_band, wavelet->pitch,
 									 buffer, buffer_size, roi, channel,
-									 quantization, frame, precision, limit_yuv, conv_601_709);
+									 quantization, frame, precision, limit_yuv, conv_601_709, wavelet->midpoint_prequant);
 		}
 #if 0
 		else
@@ -2915,7 +2918,7 @@ void TransformForwardSpatialYUV(uint8_t *input, int input_pitch, FRAME_INFO *fra
 									 highlow_band, wavelet->pitch,
 									 highhigh_band, wavelet->pitch,
 									 buffer, buffer_size, roi, channel,
-									 quantization, frame, precision);
+									 quantization, frame, precision, wavelet->midpoint_prequant);
 
 			// Apply the spatial transform to the right half of this channel
 			FilterSpatialYUVQuant16s(input + input_width, input_pitch,
@@ -2924,7 +2927,7 @@ void TransformForwardSpatialYUV(uint8_t *input, int input_pitch, FRAME_INFO *fra
 									 highlow_band + quarter_width, wavelet->pitch,
 									 highhigh_band + quarter_width, wavelet->pitch,
 									 buffer, buffer_size, roi, channel,
-									 quantization, frame, precision);
+									 quantization, frame, precision, wavelet->midpoint_prequant);
 		}
 #endif
 
@@ -3178,17 +3181,17 @@ void TransformForwardSpatialBYR3(uint8_t *input, int input_pitch, FRAME_INFO *fr
 
 			#if _PACK_RUNS_IN_BAND_16S
 				// Quantize the current row of results for each 16-bit output band
-				QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
+				QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, width);
-				QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
+				QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				highlow_row_ptr += PackRuns16s(highlow_row_ptr, width);
-				QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+				QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, width);
 			#else
 				// Quantize the first row of results for each 16-bit highpass band
-				QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
-				QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
-				QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+				QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+				QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+				QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 			#endif
 			}
 
@@ -3403,17 +3406,17 @@ void TransformForwardSpatialBYR3(uint8_t *input, int input_pitch, FRAME_INFO *fr
 
 			#if _PACK_RUNS_IN_BAND_16S
 					// Quantize the current row of results for each 16-bit output band
-					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
+					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, width);
-					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
+					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					highlow_row_ptr += PackRuns16s(highlow_row_ptr, width);
-					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, width);
 			#else
 					// Quantize the current row of results for each 16-bit output band
-					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
-					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
-					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 			#endif
 				}
 
@@ -3515,17 +3518,17 @@ void TransformForwardSpatialBYR3(uint8_t *input, int input_pitch, FRAME_INFO *fr
 
 				#if _PACK_RUNS_IN_BAND_16S
 					// Quantize the current row of results for each 16-bit output band
-					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
+					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, width);
-					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
+					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					highlow_row_ptr += PackRuns16s(highlow_row_ptr, width);
-					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, width);
 				#else
 					// Quantize the last row of results for each 16-bit output band
-					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
-					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
-					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				#endif
 
 				}
@@ -3571,7 +3574,7 @@ void TransformForwardSpatialBYR3(uint8_t *input, int input_pitch, FRAME_INFO *fr
 									 highlow_band, wavelet->pitch,
 									 highhigh_band, wavelet->pitch,
 									 buffer, buffer_size, roi, channel,
-									 quantization, frame, precision);
+									 quantization, frame, precision, wavelet->midpoint_prequant);
 		}
 
 		// Set the output pixel type
@@ -3796,17 +3799,17 @@ void TransformForwardSpatialRGB30(uint8_t *input, int input_pitch, FRAME_INFO *f
 
 			#if _PACK_RUNS_IN_BAND_16S
 				// Quantize the current row of results for each 16-bit output band
-				QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
+				QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, width);
-				QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
+				QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				highlow_row_ptr += PackRuns16s(highlow_row_ptr, width);
-				QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+				QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, width);
 			#else
 				// Quantize the first row of results for each 16-bit highpass band
-				QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
-				QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
-				QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+				QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+				QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+				QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 			#endif
 			}
 
@@ -4020,17 +4023,17 @@ void TransformForwardSpatialRGB30(uint8_t *input, int input_pitch, FRAME_INFO *f
 
 			#if _PACK_RUNS_IN_BAND_16S
 					// Quantize the current row of results for each 16-bit output band
-					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
+					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, width);
-					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
+					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					highlow_row_ptr += PackRuns16s(highlow_row_ptr, width);
-					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, width);
 			#else
 					// Quantize the current row of results for each 16-bit output band
-					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
-					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
-					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 			#endif
 				}
 
@@ -4132,17 +4135,17 @@ void TransformForwardSpatialRGB30(uint8_t *input, int input_pitch, FRAME_INFO *f
 
 				#if _PACK_RUNS_IN_BAND_16S
 					// Quantize the current row of results for each 16-bit output band
-					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
+					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, width);
-					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
+					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					highlow_row_ptr += PackRuns16s(highlow_row_ptr, width);
-					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 					highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, width);
 				#else
 					// Quantize the last row of results for each 16-bit output band
-					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1]);
-					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2]);
-					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3]);
+					QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[1], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+					QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[2], transform[channel]->wavelet[frame_index]->midpoint_prequant);
+					QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, width, transform[channel]->wavelet[frame_index]->quantization[3], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				#endif
 
 				}
@@ -6022,7 +6025,7 @@ void TransformForwardFrame(IMAGE *frame, IMAGE *wavelet, PIXEL *buffer, size_t b
 							wavelet->band[HL_BAND], wavelet->pitch,
 							wavelet->band[HH_BAND], wavelet->pitch,
 							roi, frame->scale[0], buffer, buffer_size,
-							offset, quantization);
+							offset, quantization, wavelet->midpoint_prequant);
 		break;
 
 	case PIXEL_TYPE_8U:
@@ -6034,7 +6037,7 @@ void TransformForwardFrame(IMAGE *frame, IMAGE *wavelet, PIXEL *buffer, size_t b
 					  wavelet->band[HL_BAND], wavelet->pitch,
 					  wavelet->band[HH_BAND], wavelet->pitch,
 					  roi, frame->scale[0], buffer, buffer_size,
-					  offset, quantization, NULL);
+					  offset, quantization, NULL, wavelet->midpoint_prequant);
 		break;
 
 	default:
@@ -6262,7 +6265,7 @@ void TransformForwardFrameYUV(uint8_t *input, int input_pitch, FRAME_INFO *frame
 			QuantizeRow16sTo8s(lowhigh_row_buffer, horizontal_lowhigh[channel], horizontal_width[channel],
 							   lowhigh_quantization[channel]);
 			#else
-			QuantizeRow16sTo16s(lowhigh_row_buffer, horizontal_lowhigh[channel], horizontal_width[channel], lowhigh_quantization[channel]);
+			QuantizeRow16sTo16s(lowhigh_row_buffer, horizontal_lowhigh[channel], horizontal_width[channel], lowhigh_quantization[channel], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 			 #if _PACK_RUNS_IN_BAND_16S
 				horizontal_lowhigh[channel] += PackRuns16s(horizontal_lowhigh[channel], horizontal_width[channel]);
 			 #endif
@@ -6276,7 +6279,7 @@ void TransformForwardFrameYUV(uint8_t *input, int input_pitch, FRAME_INFO *frame
 		//									 temporal_width[channel], highlow_scale, highhigh_scale);
 				//DAN20051004 -- possible reversibility issue
 				FilterHorizontalRowScaled16sDifferenceFiltered(temporal_highpass, horizontal_highlow[channel], highhigh_row_buffer,
-											 temporal_width[channel], highlow_scale, highhigh_scale,  highlow_quantization[channel]);
+											 temporal_width[channel], highlow_scale, highhigh_scale,  highlow_quantization[channel], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 			//	FilterHorizontalRow16sDifferenceFiltered(temporal_highpass, horizontal_highlow[channel], highhigh_row_buffer,
 			//								 temporal_width[channel], highlow_quantization[channel]);
 				// Quantize and pack the rows of highpass coefficients
@@ -6285,7 +6288,7 @@ void TransformForwardFrameYUV(uint8_t *input, int input_pitch, FRAME_INFO *frame
 								   highhigh_quantization[channel]);
 				#else
 
-				QuantizeRow16sTo16s(highhigh_row_buffer, horizontal_highhigh[channel], horizontal_width[channel], highhigh_quantization[channel]);
+				QuantizeRow16sTo16s(highhigh_row_buffer, horizontal_highhigh[channel], horizontal_width[channel], highhigh_quantization[channel], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				 #if _PACK_RUNS_IN_BAND_16S
 					horizontal_highhigh[channel] += PackRuns16s(horizontal_highhigh[channel], horizontal_width[channel]);
 				 #endif
@@ -6307,12 +6310,12 @@ void TransformForwardFrameYUV(uint8_t *input, int input_pitch, FRAME_INFO *frame
 								   highhigh_quantization[channel]);
 				#else
 
-				QuantizeRow16sTo16s(highlow_row_buffer, horizontal_highlow[channel], horizontal_width[channel], highlow_quantization[channel]);
+				QuantizeRow16sTo16s(highlow_row_buffer, horizontal_highlow[channel], horizontal_width[channel], highlow_quantization[channel], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				 #if _PACK_RUNS_IN_BAND_16S
 					horizontal_highlow[channel] += PackRuns16s(horizontal_highlow[channel], horizontal_width[channel]);
 				 #endif
 
-				QuantizeRow16sTo16s(highhigh_row_buffer, horizontal_highhigh[channel], horizontal_width[channel], highhigh_quantization[channel]);
+				QuantizeRow16sTo16s(highhigh_row_buffer, horizontal_highhigh[channel], horizontal_width[channel], highhigh_quantization[channel], transform[channel]->wavelet[frame_index]->midpoint_prequant);
 				 #if _PACK_RUNS_IN_BAND_16S
 					horizontal_highhigh[channel] += PackRuns16s(horizontal_highhigh[channel], horizontal_width[channel]);
 				 #endif
@@ -7722,7 +7725,7 @@ DWORD WINAPI FilterSpatialYUVQuant16sThread(LPVOID param)
 							 wavelet->band[2], wavelet->pitch,
 							 wavelet->band[3], wavelet->pitch,
 							 buffer, buffer_size, roi, channel,
-							 data->quantization, NULL, 8);
+							 data->quantization, NULL, 8, wavelet->midpoint_prequant);
 	return 0;
 }
 

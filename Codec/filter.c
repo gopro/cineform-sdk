@@ -52,7 +52,8 @@ void FilterFrameRuns8u(PIXEL8U *frame, int frame_pitch,
 					   PIXEL *buffer, size_t buffer_size,
 					   int offset,
 					   int quantization[IMAGE_NUM_BANDS],
-					   int num_runs[IMAGE_NUM_BANDS])
+					   int num_runs[IMAGE_NUM_BANDS],
+					   int midpoint_prequant)
 {
 	PIXEL8U *even_row_ptr = frame;
 	PIXEL8U *odd_row_ptr = even_row_ptr + frame_pitch/sizeof(PIXEL8U);
@@ -193,9 +194,9 @@ void FilterFrameRuns8u(PIXEL8U *frame, int frame_pitch,
 
 		// Quantize and pack the rows of highpass coefficients
 		#if _HIGHPASS_8S
-		QuantizeRow16sTo8s(lowhigh_row_buffer, lowhigh_row_ptr, half_width, lowhigh_divisor);
+		QuantizeRow16sTo8s(lowhigh_row_buffer, lowhigh_row_ptr, half_width, lowhigh_divisor, midpoint_prequant);
 		#else
-		QuantizeRow16sTo16s(lowhigh_row_buffer, lowhigh_row_ptr, half_width, lowhigh_divisor);
+		QuantizeRow16sTo16s(lowhigh_row_buffer, lowhigh_row_ptr, half_width, lowhigh_divisor, midpoint_prequant);
 		#endif
 
 
@@ -206,13 +207,13 @@ void FilterFrameRuns8u(PIXEL8U *frame, int frame_pitch,
 			//						 frame_width, highlow_scale, highhigh_scale);
 			//high low is quantized as part of the differencing (quantization neded to occur befopre differencing.)
 			FilterHorizontalRowScaled16sDifferenceFiltered(temporal_highpass, highlow_row_ptr, highhigh_row_buffer,
-									 frame_width, highlow_scale, highhigh_scale,  highlow_divisor);
+									 frame_width, highlow_scale, highhigh_scale,  highlow_divisor, midpoint_prequant);
 
 			// Quantize and pack the rows of highpass coefficients
 			#if _HIGHPASS_8S
-			QuantizeRow16sTo8s(highhigh_row_buffer, highhigh_row_ptr, half_width, highhigh_divisor);
+			QuantizeRow16sTo8s(highhigh_row_buffer, highhigh_row_ptr, half_width, highhigh_divisor, midpoint_prequant);
 			#else
-			QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, half_width, highhigh_divisor);
+			QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, half_width, highhigh_divisor, midpoint_prequant);
 			#endif
 		}
 		#else
@@ -227,11 +228,11 @@ void FilterFrameRuns8u(PIXEL8U *frame, int frame_pitch,
 
 			// Quantize and pack the rows of highpass coefficients
 			#if _HIGHPASS_8S
-			QuantizeRow16sTo8s(highlow_row_buffer, highlow_row_ptr, half_width, highlow_divisor);
-			QuantizeRow16sTo8s(highhigh_row_buffer, highhigh_row_ptr, half_width, highhigh_divisor);
+			QuantizeRow16sTo8s(highlow_row_buffer, highlow_row_ptr, half_width, highlow_divisor, midpoint_prequant);
+			QuantizeRow16sTo8s(highhigh_row_buffer, highhigh_row_ptr, half_width, highhigh_divisor, midpoint_prequant);
 			#else
-			QuantizeRow16sTo16s(highlow_row_buffer, highlow_row_ptr, half_width, highlow_divisor);
-			QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, half_width, highhigh_divisor);
+			QuantizeRow16sTo16s(highlow_row_buffer, highlow_row_ptr, half_width, highlow_divisor, midpoint_prequant);
+			QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, half_width, highhigh_divisor, midpoint_prequant);
 			#endif
 		}
 		#endif
@@ -246,13 +247,13 @@ void FilterFrameRuns8u(PIXEL8U *frame, int frame_pitch,
 
 		// Quantize and pack the rows of highpass coefficients
 #if _HIGHPASS_8S
-		QuantizeRow16sTo8s(lowhigh_row_buffer, lowhigh_row_ptr, horizontal_row_length, lowhigh_divisor);
-		QuantizeRow16sTo8s(highlow_row_buffer, highlow_row_ptr, horizontal_row_length, highlow_divisor);
-		QuantizeRow16sTo8s(highhigh_row_buffer, highhigh_row_ptr, horizontal_row_length, highhigh_divisor);
+		QuantizeRow16sTo8s(lowhigh_row_buffer, lowhigh_row_ptr, horizontal_row_length, lowhigh_divisor, midpoint_prequant);
+		QuantizeRow16sTo8s(highlow_row_buffer, highlow_row_ptr, horizontal_row_length, highlow_divisor, midpoint_prequant);
+		QuantizeRow16sTo8s(highhigh_row_buffer, highhigh_row_ptr, horizontal_row_length, highhigh_divisor, midpoint_prequant);
 #else
-		QuantizeRow16sTo16s(lowhigh_row_buffer, lowhigh_row_ptr, horizontal_row_length, lowhigh_divisor);
-		QuantizeRow16sTo16s(highlow_row_buffer, highlow_row_ptr, horizontal_row_length, highlow_divisor);
-		QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, horizontal_row_length, highhigh_divisor);
+		QuantizeRow16sTo16s(lowhigh_row_buffer, lowhigh_row_ptr, horizontal_row_length, lowhigh_divisor, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_row_buffer, highlow_row_ptr, horizontal_row_length, highlow_divisor, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, horizontal_row_length, highhigh_divisor, midpoint_prequant);
 #endif
 */
 		// Advance to the next row in each highpass band
@@ -278,7 +279,8 @@ void FilterFrameQuant16s(PIXEL *frame, int frame_pitch,
 						 ROI roi, int input_scale,
 						 PIXEL *buffer, size_t buffer_size,
 						 int offset,
-						 int quantization[IMAGE_NUM_BANDS])
+						 int quantization[IMAGE_NUM_BANDS],
+						 int midpoint_prequant)
 {
 	PIXEL *even_row_ptr = frame;
 	PIXEL *odd_row_ptr = even_row_ptr + frame_pitch/sizeof(PIXEL);
@@ -401,7 +403,7 @@ void FilterFrameQuant16s(PIXEL *frame, int frame_pitch,
 									 frame_width, lowlow_scale, lowhigh_scale);
 
 		// Quantize the rows of highpass coefficients
-		QuantizeRow16sTo16s(lowhigh_row_buffer, lowhigh_row_ptr, horizontal_row_length, lowhigh_divisor);
+		QuantizeRow16sTo16s(lowhigh_row_buffer, lowhigh_row_ptr, horizontal_row_length, lowhigh_divisor, midpoint_prequant);
 		*/
 //#else //10-bit for everyone
 		//SSE2 only 
@@ -418,10 +420,10 @@ void FilterFrameQuant16s(PIXEL *frame, int frame_pitch,
 			//						 frame_width, highlow_scale, highhigh_scale);
 			//high low is quantized as part of the differencing (quantization neded to occur befopre differencing.)
 			FilterHorizontalRowScaled16sDifferenceFiltered(temporal_highpass, highlow_row_ptr, highhigh_row_buffer,
-									 frame_width, highlow_scale, highhigh_scale,  highlow_divisor);
+									 frame_width, highlow_scale, highhigh_scale,  highlow_divisor, midpoint_prequant);
 
 			// Quantize and pack the rows of highpass coefficients
-			QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, horizontal_row_length, highhigh_divisor);
+			QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, horizontal_row_length, highhigh_divisor, midpoint_prequant);
 		}
 		#else
 		{
@@ -429,8 +431,8 @@ void FilterFrameQuant16s(PIXEL *frame, int frame_pitch,
 			FilterHorizontalRowScaled16s(temporal_highpass, highlow_row_buffer, highhigh_row_buffer,
 									 frame_width, highlow_scale, highhigh_scale);
 
-			QuantizeRow16sTo16s(highlow_row_buffer, highlow_row_ptr, horizontal_row_length, highlow_divisor);
-			QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, horizontal_row_length, highhigh_divisor);
+			QuantizeRow16sTo16s(highlow_row_buffer, highlow_row_ptr, horizontal_row_length, highlow_divisor, midpoint_prequant);
+			QuantizeRow16sTo16s(highhigh_row_buffer, highhigh_row_ptr, horizontal_row_length, highhigh_divisor, midpoint_prequant);
 
 		}
 		#endif
@@ -588,9 +590,9 @@ void NewFilterFrameQuantYUV(BYTE *frame, int frame_pitch,
 									 frame_width, highlow_scale, highhigh_scale);
 
 		// Quantize and pack the rows of highpass coefficients
-		QuantizeRow16sTo8s(lowhigh_row_buffer, lowhigh_row_ptr, row_length, lowhigh_divisor);
-		QuantizeRow16sTo8s(highlow_row_buffer, highlow_row_ptr, row_length, highlow_divisor);
-		QuantizeRow16sTo8s(highhigh_row_buffer, highhigh_row_ptr, row_length, highhigh_divisor);
+		QuantizeRow16sTo8s(lowhigh_row_buffer, lowhigh_row_ptr, row_length, lowhigh_divisor, midpoint_prequant);
+		QuantizeRow16sTo8s(highlow_row_buffer, highlow_row_ptr, row_length, highlow_divisor, midpoint_prequant);
+		QuantizeRow16sTo8s(highhigh_row_buffer, highhigh_row_ptr, row_length, highhigh_divisor, midpoint_prequant);
 
 		// Advance to the next row in each highpass band
 		lowhigh_row_ptr += lowhigh_pitch;

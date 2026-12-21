@@ -444,13 +444,12 @@ void FilterVerticalMiddleStrip(PIXEL *input[6], int width, PIXEL *lowpass, PIXEL
 
 
 
-//TODO:  get rid of the global.
-extern int g_midpoint_prequant; //HACK
 
 
 void FilterVerticalMiddleStripQuantBoth(PIXEL *input[6], int width,
 										PIXEL *lowpass, PIXEL *highpass,
-										int lowpass_quant, int highpass_quant)
+										int lowpass_quant, int highpass_quant,
+										  int midpoint_prequant)
 {
 	//PIXEL *input_ptr = input[2];
 	PIXEL *lowpass_ptr = lowpass;
@@ -463,10 +462,10 @@ void FilterVerticalMiddleStripQuantBoth(PIXEL *input[6], int width,
 #if MIDPOINT_PREQUANT
 	int lowpass_midpoint = 0;//lowpass_quant/2;
 	int highpass_midpoint = 0;//highpass_quant/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
-		lowpass_midpoint = lowpass_quant / g_midpoint_prequant;
-		lowpass_midpoint = lowpass_quant / g_midpoint_prequant;
+		lowpass_midpoint = lowpass_quant / midpoint_prequant;
+		lowpass_midpoint = lowpass_quant / midpoint_prequant;
 	}
 #endif
 
@@ -1023,7 +1022,8 @@ void FilterSpatialRecursiveRow(TRANSFORM_STATE *state, PIXEL *input, int width, 
 #else
 		FilterVerticalMiddleStripQuantBoth(state->buffers.spatial.highpass, state->width,
 										   state->buffers.spatial.highpass[0], state->buffers.spatial.highpass[1],
-										   state->quant[1], state->quant[3]);
+										   state->quant[1], state->quant[3],
+											  state->transform->wavelet[state->level]->midpoint_prequant);
 #endif
 		// Deliver the lowpass (band zero) output row to the next level
 		//FilterSpatialRecursiveAux(state->transform, state->buffers.spatial.output[0], state->width, state->level, bufptr);
@@ -1478,7 +1478,7 @@ void StoreWaveletBandRows(TRANSFORM *transform, PIXEL *result[4], int width, int
 		if (band > 0)
 		{
 			// Quantize the transform results
-			QuantizeRow16sTo16s(result[band], transform->rowptr[index][band], width, wavelet->quant[band]);
+			QuantizeRow16sTo16s(result[band], transform->rowptr[index][band], width, wavelet->quant[band], wavelet->midpoint_prequant);
 		}
 		else if (level == transform->num_levels)
 		{
@@ -1539,7 +1539,7 @@ void StoreWaveletHighpassRows(TRANSFORM *transform,
 
 	// Quantize and store the lowhigh band
 #if 1
-	QuantizeRow16sTo16s(lowhigh_result, transform->rowptr[index][1], width, wavelet->quant[1]);
+	QuantizeRow16sTo16s(lowhigh_result, transform->rowptr[index][1], width, wavelet->quant[1], wavelet->midpoint_prequant);
 #else
 	{
 		size_t row_size = width * sizeof(PIXEL);
@@ -1548,11 +1548,11 @@ void StoreWaveletHighpassRows(TRANSFORM *transform,
 #endif
 
 	// Quantize and store the highlow band
-	QuantizeRow16sTo16s(highlow_result, transform->rowptr[index][2], width, wavelet->quant[2]);
+	QuantizeRow16sTo16s(highlow_result, transform->rowptr[index][2], width, wavelet->quant[2], wavelet->midpoint_prequant);
 
 	// Quantize and store the highhigh band
 #if 1
-	QuantizeRow16sTo16s(highhigh_result, transform->rowptr[index][3], width, wavelet->quant[3]);
+	QuantizeRow16sTo16s(highhigh_result, transform->rowptr[index][3], width, wavelet->quant[3], wavelet->midpoint_prequant);
 #else
 	{
 		size_t row_size = width * sizeof(PIXEL);

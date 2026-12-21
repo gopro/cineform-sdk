@@ -180,7 +180,6 @@ void DumpEncoderQuant(ENCODER *encoder, int channel)
 
 #define QUANT_TABLES_FILENAME "c:\\cedoc\\quant.txt"
 
-/*static*/ int g_midpoint_prequant = 2;
 
 // Set the quantization quality (1: low,  2: medium,  3: high)
 void QuantizationSetQuality(QUANTIZER *q,
@@ -210,7 +209,6 @@ void QuantizationSetQuality(QUANTIZER *q,
 
 		q->midpoint_prequant = detail + 2;
 		if(q->midpoint_prequant > 8) q->midpoint_prequant = 0;
-		g_midpoint_prequant = q->midpoint_prequant;
 
 		if(quality & 0x1f00) // uncompressed
 		{
@@ -1238,7 +1236,8 @@ void QuantizeRow8s(PIXEL8S *rowptr, int length, int divisor)
 
 __declspec(cpu_dispatch(Pentium_4,Generic))
 
-void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor)
+void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
+	int midpoint_prequant)
 {
 	// Stub routine for processor specific dispatch
 }
@@ -1253,7 +1252,8 @@ __declspec(cpu_specific(Generic))
 
 
 // Quantize a row of 16-bit signed coefficients without overwriting the input
-void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor)
+void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
+	int midpoint_prequant)
 {
 	short multiplier;
 	int column;
@@ -1278,11 +1278,11 @@ void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor)
 
 #if MIDPOINT_PREQUANT
 	int prequant_midpoint = 0;// divisor/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
-		prequant_midpoint = divisor / g_midpoint_prequant;
+		prequant_midpoint = divisor / midpoint_prequant;
 
-		if(g_midpoint_prequant == 2) //CFEncode_Premphasis_Original
+		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
 		{
 			if(prequant_midpoint)
 				prequant_midpoint--;
@@ -1392,7 +1392,8 @@ __declspec(cpu_specific(Pentium_4))
 
 // Quantize a row of 16-bit signed coefficients without overwriting the input
 // Original version that did not unroll the fast loop
-void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor)
+void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
+	int midpoint_prequant)
 {
 	uint32_t multiplier;
 	int column;
@@ -1414,11 +1415,11 @@ void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor)
 
 #if MIDPOINT_PREQUANT
 	int prequant_midpoint = 0;// divisor/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
-		prequant_midpoint = divisor / g_midpoint_prequant;
+		prequant_midpoint = divisor / midpoint_prequant;
 
-		if(g_midpoint_prequant == 2) //CFEncode_Premphasis_Original
+		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
 		{
 			if(prequant_midpoint)
 				prequant_midpoint--;
@@ -1519,18 +1520,19 @@ void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor)
 
 // Quantize a row of 16-bit signed coefficients without overwriting the input
 // New version that unrolled the fast loop for faster performance
-void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor)
+void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
+	int midpoint_prequant)
 {
 	short multiplier;
 	int column;
 
 #if MIDPOINT_PREQUANT
 	int prequant_midpoint = 0;// divisor/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
-		prequant_midpoint = divisor / g_midpoint_prequant;
+		prequant_midpoint = divisor / midpoint_prequant;
 
-		if(g_midpoint_prequant == 2) //CFEncode_Premphasis_Original
+		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
 		{
 			if(prequant_midpoint)
 				prequant_midpoint--;
@@ -1707,18 +1709,19 @@ void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor)
 
 // Quantize a row of 16-bit signed coefficients without overwriting the input
 // Third version with the two phases of computation interleaved
-void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor)
+void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
+	int midpoint_prequant)
 {
 	short multiplier;
 	int column;
 
 #if MIDPOINT_PREQUANT
 	int prequant_midpoint = 0;// divisor/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
-		prequant_midpoint = divisor / g_midpoint_prequant;
+		prequant_midpoint = divisor / midpoint_prequant;
 
-		if(g_midpoint_prequant == 2) //CFEncode_Premphasis_Original
+		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
 		{
 			if(prequant_midpoint)
 				prequant_midpoint--;
@@ -1898,12 +1901,15 @@ void QuantizeRow16sToCoded(ENCODER *encoder, BITSTREAM *stream, PIXEL *input, in
 	int column;
 
 #if MIDPOINT_PREQUANT
+	// This kernel already owns the encoder, so the per-encoder quantizer is the
+	// single source of truth for the prequant midpoint.
+	const int midpoint_prequant = encoder->q.midpoint_prequant;
 	int prequant_midpoint = 0;// divisor/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
-		prequant_midpoint = divisor / g_midpoint_prequant;
+		prequant_midpoint = divisor / midpoint_prequant;
 
-		if(g_midpoint_prequant == 2) //CFEncode_Premphasis_Original
+		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
 		{
 			if(prequant_midpoint)
 				prequant_midpoint--;
@@ -2023,7 +2029,8 @@ void QuantizeRow16sToCoded(ENCODER *encoder, BITSTREAM *stream, PIXEL *input, in
 
 __declspec(cpu_dispatch(Pentium_4,Generic))
 
-void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor)
+void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
+	int midpoint_prequant)
 {
 	// Stub routine for processor specific dispatch
 }
@@ -2037,7 +2044,8 @@ __declspec(cpu_specific(Generic))
 #endif
 
 // Quantize a row of 16-bit signed coefficients and pack to 8 bits
-void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor)
+void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
+	int midpoint_prequant)
 {
 	short multiplier;
 	int column;
@@ -2062,11 +2070,11 @@ void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int diviso
 
 #if MIDPOINT_PREQUANT
 	int prequant_midpoint = 0;// divisor/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
-		prequant_midpoint = divisor / g_midpoint_prequant;
+		prequant_midpoint = divisor / midpoint_prequant;
 
-		if(g_midpoint_prequant == 2) //CFEncode_Premphasis_Original
+		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
 		{
 			if(prequant_midpoint)
 				prequant_midpoint--;
@@ -2207,7 +2215,8 @@ __declspec(cpu_specific(Pentium_4))
 #endif
 
 // Quantize a row of 16-bit signed coefficients and pack to 8 bits
-void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor)
+void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
+	int midpoint_prequant)
 {
 	unsigned short multiplier;
 	int column;
@@ -2232,11 +2241,11 @@ void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int diviso
 
 #if MIDPOINT_PREQUANT
 	int prequant_midpoint = 0;// divisor/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
 	{
-		prequant_midpoint = divisor / g_midpoint_prequant;
+		prequant_midpoint = divisor / midpoint_prequant;
 
-		if(g_midpoint_prequant == 2) //CFEncode_Premphasis_Original
+		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
 		{
 			if(prequant_midpoint)
 				prequant_midpoint--;
@@ -2895,6 +2904,19 @@ void SetTransformQuantization(ENCODER *encoder, TRANSFORM *transform, int channe
 	// Check that the number of levels and wavelets are in range
 	assert(0 <= num_levels && num_levels <= CODEC_MAX_LEVELS);
 	assert(0 <= num_wavelets && num_wavelets <= TRANSFORM_MAX_LEVELS);
+
+	// Publish the encoder prequant divisor to the wavelets of this transform.  The
+	// transform kernels are handed the value as an argument, so no kernel reaches for
+	// a process wide copy that a second, concurrently running encoder may have
+	// overwritten with a different pre-emphasis setting.
+	{
+		int level;
+		for (level = 0; level < num_wavelets; level++)
+		{
+			if (transform->wavelet[level] != NULL)
+				transform->wavelet[level]->midpoint_prequant = q->midpoint_prequant;
+		}
+	}
 
 	// Some formulas below only work for two frame (four field) GOP
 	//assert(num_frames == 2);
@@ -3932,7 +3954,7 @@ int32_t TestQuantizeRow(unsigned int seed, FILE *logfile)
 	}
 
 	// Quantize and pack the results
-	QuantizeRow16sTo8s(input, output, length, divisor);
+	QuantizeRow16sTo8s(input, output, length, divisor, midpoint_prequant);
 
 	// Expand the quantized results
 	DequantizeBandRow(output, length, divisor, result);

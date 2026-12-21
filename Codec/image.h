@@ -297,6 +297,12 @@ typedef struct image
 	// Amount of quantization applied to each band before encoding
 	int quantization[IMAGE_NUM_BANDS];
 
+	// Encoder prequant divisor (QUANTIZER.midpoint_prequant) for this transform,
+	// refreshed once per frame together with the band quantization above.  The transform
+	// kernels receive it as an argument, so concurrent encoders with different
+	// pre-emphasis settings no longer share a single process wide value.
+	int midpoint_prequant;
+
 	// Method for displaying the highpass bands
 	int highpass_display;
 

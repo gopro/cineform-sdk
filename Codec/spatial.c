@@ -4860,9 +4860,6 @@ void FilterHorizontalRowScaled16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 
 
 
-//TODO:  get rid of the global.
-extern int g_midpoint_prequant; //HACK
-
 
 #if _PROCESSOR_DISPATCH
 
@@ -4873,7 +4870,8 @@ __declspec(cpu_dispatch(Pentium_4,Generic))
 //
 //
 void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
-								  int width, int lowpass_scale, int highpass_scale, int lp_divisor)
+								  int width, int lowpass_scale, int highpass_scale, int lp_divisor,
+					  int midpoint_prequant)
 {
 	// Stub routine for processor specific dispatch
 }
@@ -4893,7 +4891,8 @@ __declspec(cpu_specific(Generic))
 // Apply the lowpass and highpass horizontal filters to one row and scale the results
 void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 													int width, int lowpass_scale, int highpass_scale,
-													int lowpass_divisor)
+													int lowpass_divisor,
+					  int midpoint_prequant)
 {
 	int column_step = 8;				// Number of input pixels processed per loop iteration
 	int last_column = width - 2;		// Column at which right border processing is done
@@ -4925,8 +4924,8 @@ void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass
 
 #if MIDPOINT_PREQUANT
 	int prequant_midpoint = 0;// divisor/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
-		prequant_midpoint = lowpass_divisor / g_midpoint_prequant;
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
+		prequant_midpoint = lowpass_divisor / midpoint_prequant;
 
 	offset_pi16 = _mm_set1_pi16(prequant_midpoint);
 #endif
@@ -5325,7 +5324,8 @@ __declspec(cpu_specific(Pentium_4))
 #endif
 
 void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
-								  int width, int lowpass_scale, int highpass_scale, int lp_divisor)
+								  int width, int lowpass_scale, int highpass_scale, int lp_divisor,
+					  int midpoint_prequant)
 {
 	int column_step = 16;				// Number of input pixels processed per loop iteration
 	int last_column = width;			// Column at which right border processing is done
@@ -5358,8 +5358,8 @@ void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass
 
 #if MIDPOINT_PREQUANT
 	int prequant_midpoint = 0;// divisor/2;
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
-		prequant_midpoint = lp_divisor / g_midpoint_prequant;
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
+		prequant_midpoint = lp_divisor / midpoint_prequant;
 #endif
 
 	// Change division to multiplication by a fraction
@@ -9428,7 +9428,8 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
 						   PIXEL *highhigh_band, int highhigh_pitch,
 						   PIXEL *buffer, size_t buffer_size,
-						   ROI roi, int quantization[4])
+						   ROI roi, int quantization[4],
+						   int midpoint_prequant)
 {
 	// Stub routine for processor specific dispatch
 }
@@ -9449,7 +9450,8 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
 						   PIXEL *highhigh_band, int highhigh_pitch,
 						   PIXEL *buffer, size_t buffer_size,
-						   ROI roi, int quantization[4])
+						   ROI roi, int quantization[4],
+						   int midpoint_prequant)
 {
 	PIXEL *rowptr = input_image;
 
@@ -9628,7 +9630,7 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 	if (lowlow_quantization > 1) {
 		// Quantize the first row of 16-bit lowpass coefficients
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 	}
 	// Quantize the first row of 8-bit highpass coefficients
 	QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -9637,10 +9639,10 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #else
 	// Quantize the first row of results for each 16-bit output band
 	if (lowlow_quantization > 1)
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 #if 0
@@ -9920,7 +9922,7 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 		if (lowlow_quantization > 1) {
 			// Quantize the current row of 16-bit lowpass coefficients
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 		}
 		// Quantize the current row of 8-bit highpass coefficients
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -9929,10 +9931,10 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #else
 		// Quantize the current row of results for each 16-bit output band
 		if (lowlow_quantization > 1)
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 		// Advance to the next output rows
@@ -9995,7 +9997,7 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 		if (lowlow_quantization > 1) {
 			// Quantize the 16-bit lowpass coefficients
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 		}
 		// Quantize the 8-bit highpass coefficients
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -10004,10 +10006,10 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #else
 		// Quantize the first row of results for each 16-bit output band
 		if (lowlow_quantization > 1)
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 	//_mm_empty();	// Clear the mmx register state
@@ -10029,7 +10031,8 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
 						   PIXEL *highhigh_band, int highhigh_pitch,
 						   PIXEL *buffer, size_t buffer_size,
-						   ROI roi, int quantization[4])
+						   ROI roi, int quantization[4],
+						   int midpoint_prequant)
 {
 	PIXEL *rowptr = input_image;
 
@@ -10205,7 +10208,7 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 	if (lowlow_quantization > 1) {
 		// Quantize the first row of 16-bit lowpass coefficients
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 	}
 	// Quantize the first row of 8-bit highpass coefficients
 	QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -10214,10 +10217,10 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #else
 	// Quantize the first row of results for each 16-bit output band
 	if (lowlow_quantization > 1)
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 #if 0
@@ -10491,7 +10494,7 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 		if (lowlow_quantization > 1) {
 			// Quantize the current row of 16-bit lowpass coefficients
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 		}
 		// Quantize the current row of 8-bit highpass coefficients
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -10500,10 +10503,10 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #else
 		// Quantize the current row of results for each 16-bit output band
 		if (lowlow_quantization > 1)
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 		// Advance to the next output rows
@@ -10566,7 +10569,7 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 		if (lowlow_quantization > 1) {
 			// Quantize the 16-bit lowpass coefficients
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 		}
 		// Quantize the 8-bit highpass coefficients
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -10575,15 +10578,14 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 #else
 		// Quantize the first row of results for each 16-bit output band
 		if (lowlow_quantization > 1)
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 }
 
 #endif
-
 
 
 
@@ -10598,7 +10600,8 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
 						   PIXEL *highhigh_band, int highhigh_pitch,
 						   PIXEL *buffer, size_t buffer_size,
-						   ROI roi, int quantization[4])
+						   ROI roi, int quantization[4],
+						   int midpoint_prequant)
 {
 	// Stub routine for processor specific dispatch
 }
@@ -10619,7 +10622,8 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
 						   PIXEL *highhigh_band, int highhigh_pitch,
 						   PIXEL *buffer, size_t buffer_size,
-						   ROI roi, int quantization[4])
+						   ROI roi, int quantization[4],
+						   int midpoint_prequant)
 {
 	PIXEL *rowptr = input_image;
 
@@ -10801,7 +10805,7 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 	if (lowlow_quantization > 1) {
 		// Quantize the first row of 16-bit lowpass coefficients
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 	}
 	// Quantize the first row of 8-bit highpass coefficients
 	QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -10810,10 +10814,10 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 #else
 	// Quantize the first row of results for each 16-bit output band
 	if (lowlow_quantization > 1)
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 #if 0
@@ -11090,7 +11094,7 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 		if (lowlow_quantization > 1) {
 			// Quantize the current row of 16-bit lowpass coefficients
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 		}
 		// Quantize the current row of 8-bit highpass coefficients
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -11099,10 +11103,10 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 #else
 		// Quantize the current row of results for each 16-bit output band
 		if (lowlow_quantization > 1)
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 		// Advance to the next output rows
@@ -11165,7 +11169,7 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 		if (lowlow_quantization > 1) {
 			// Quantize the 16-bit lowpass coefficients
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 		}
 		// Quantize the 8-bit highpass coefficients
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -11174,10 +11178,10 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 #else
 		// Quantize the first row of results for each 16-bit output band
 		if (lowlow_quantization > 1)
-			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+			QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 	//_mm_empty();	// Clear the mmx register state
@@ -11199,7 +11203,8 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
 						   PIXEL *highhigh_band, int highhigh_pitch,
 						   PIXEL *buffer, size_t buffer_size,
-						   ROI roi, int quantization[4])
+						   ROI roi, int quantization[4],
+						   int midpoint_prequant)
 {
 	PIXEL *rowptr = input_image;
 
@@ -11269,8 +11274,8 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 	}
 
 #if MIDPOINT_PREQUANT
-	if(g_midpoint_prequant >= 2 && g_midpoint_prequant < 9)
-		prequant_midpoint = lowlow_quantization / g_midpoint_prequant;
+	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
+		prequant_midpoint = lowlow_quantization / midpoint_prequant;
 #endif
 
 	// Change division to multiplication by a fraction
@@ -11403,9 +11408,9 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 
 
 	// Quantize the first row of results for each 16-bit output band
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 
 
 	// Advance to the next output rows
@@ -11696,9 +11701,9 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 		}
 
 
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 
 		// Advance to the next output rows
 		lowlow_row_ptr += lowlow_pitch;
@@ -11777,9 +11782,9 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 	}
 
 	// Quantize the first row of results for each 16-bit output band
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 }
 
 #endif
@@ -12945,7 +12950,8 @@ void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
 							   PIXEL *highlow_band, int highlow_pitch,
 							   PIXEL *highhigh_band, int highhigh_pitch,
 							   PIXEL *buffer, size_t buffer_size, ROI roi,
-							   int quantization[4])
+							   int quantization[4],
+							   int midpoint_prequant)
 {
 	PIXEL *rowptr = input_image;
 
@@ -13126,7 +13132,7 @@ void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 #if _QUANTIZE_SPATIAL_LOWPASS
 	// Quantize the 16-bit lowpass coefficients
-	QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+	QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 #endif
 	// Quantize the first row of results for each 8-bit output band
 	QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -13135,11 +13141,11 @@ void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
 #else
 	// Quantize the first row of results for each 16-bit output band
 #if _QUANTIZE_SPATIAL_LOWPASS
-	QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+	QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 #endif
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 #if 0
@@ -13423,7 +13429,7 @@ void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 #if _QUANTIZE_SPATIAL_LOWPASS
 		// Quantize the current row 16-bit lowpass coefficients
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 #endif
 		// Quantize the current row of results for each 8-bit highpass band
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -13432,11 +13438,11 @@ void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
 #else
 		// Quantize the current row of results for each 16-bit output band
 #if _QUANTIZE_SPATIAL_LOWPASS
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 #endif
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 
 		// Advance to the next output rows
@@ -13493,7 +13499,7 @@ void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
 #if _HIGHPASS_8S
 #if _QUANTIZE_SPATIAL_LOWPASS
 		// Quantize the last row of 16-bit lowpass coefficients
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 #endif
 		// Quantize the last row of results for each 8-bit highpass band
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -13502,11 +13508,11 @@ void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
 #else
 		// Quantize the last row of results for each 16-bit output band
 #if _QUANTIZE_SPATIAL_LOWPASS
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 #endif
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 }
 //#endif //p4
@@ -14105,7 +14111,8 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 							  PIXEL *highlow_band, int highlow_pitch,
 							  PIXEL *highhigh_band, int highhigh_pitch,
 							  PIXEL *buffer, size_t buffer_size, ROI roi,
-							  int channel, int quantization[4], FRAME_INFO *frame, int precision)
+							  int channel, int quantization[4], FRAME_INFO *frame, int precision,
+							  int midpoint_prequant)
 {
 	// Stub routine for processor specific dispatch
 }
@@ -14125,7 +14132,8 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 							  PIXEL *highlow_band, int highlow_pitch,
 							  PIXEL *highhigh_band, int highhigh_pitch,
 							  PIXEL *buffer, size_t buffer_size, ROI roi,
-							  int channel, int quantization[4], FRAME_INFO *frame, int precision, int limit_yuv)
+							  int channel, int quantization[4], FRAME_INFO *frame, int precision, int limit_yuv,
+							  int midpoint_prequant)
 {
 	uint8_t *rowptr = input_data;
 
@@ -14308,7 +14316,7 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 #if _HIGHPASS_8S
 #if _QUANTIZE_SPATIAL_LOWPASS
 	// Quantize the 16-bit lowpass coefficients
-	QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+	QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 #endif
 	// Quantize the first row of results for each 8-bit output band
 	QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -14319,14 +14327,14 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 	#if _PACK_RUNS_IN_BAND_16S
 	  // Quantize the current row of results for each 16-bit output band
 	  #if _QUANTIZE_SPATIAL_LOWPASS
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 	  #endif
 
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
 		lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, output_width);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
 		highlow_row_ptr += PackRuns16s(highlow_row_ptr, output_width);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 		highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, output_width);
 
 		// Advance to the next output rows
@@ -14334,12 +14342,12 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
     #else
 	  // Quantize the first row of results for each 16-bit output band
 	  #if _QUANTIZE_SPATIAL_LOWPASS
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 	  #endif
 
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 
 		// Advance to the next output rows
 		lowlow_row_ptr += lowlow_pitch;
@@ -14592,7 +14600,7 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 #if _HIGHPASS_8S
 #if _QUANTIZE_SPATIAL_LOWPASS
 		// Quantize the current row 16-bit lowpass coefficients
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 #endif
 		// Quantize the current row of results for each 8-bit highpass band
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -14602,14 +14610,14 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 	#if _PACK_RUNS_IN_BAND_16S
 		// Quantize the current row of results for each 16-bit output band
 	    #if _QUANTIZE_SPATIAL_LOWPASS
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 	    #endif
 
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
 		lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, output_width);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
 		highlow_row_ptr += PackRuns16s(highlow_row_ptr, output_width);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 		highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, output_width);
 
 		// Advance to the next output rows
@@ -14617,11 +14625,11 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
     #else
 		// Quantize the current row of results for each 16-bit output band
 		#if _QUANTIZE_SPATIAL_LOWPASS
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 		#endif
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 
 		// Advance to the next output rows
 		lowlow_row_ptr += lowlow_pitch;
@@ -14680,7 +14688,7 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 #if _HIGHPASS_8S
 #if _QUANTIZE_SPATIAL_LOWPASS
 		// Quantize the last row of 16-bit lowpass coefficients
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 #endif
 		// Quantize the last row of results for each 8-bit highpass band
 		QuantizeRow16sTo8s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
@@ -14690,24 +14698,24 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 	#if _PACK_RUNS_IN_BAND_16S
 		// Quantize the current row of results for each 16-bit output band
 		#if _QUANTIZE_SPATIAL_LOWPASS
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 		#endif
 
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
 		lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, output_width);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
 		highlow_row_ptr += PackRuns16s(highlow_row_ptr, output_width);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 		highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, output_width);
 	#else
 		// Quantize the last row of results for each 16-bit output band
 		#if _QUANTIZE_SPATIAL_LOWPASS
-		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization);
+		QuantizeRow16sTo16s(lowlow_buffer, lowlow_row_ptr, output_width, lowlow_quantization, midpoint_prequant);
 		#endif
 
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 	#endif
 #endif
 
@@ -14730,7 +14738,8 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 							  PIXEL *highhigh_band, int highhigh_pitch,
 							  PIXEL *buffer, size_t buffer_size, ROI roi,
 							  int channel, int quantization[4], FRAME_INFO *frame, 
-							  int precision, int limit_yuv, int conv_601_709)
+							  int precision, int limit_yuv, int conv_601_709,
+							  int midpoint_prequant)
 {
 	uint8_t *rowptr = input_data;
 
@@ -14903,19 +14912,19 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 
 #if _PACK_RUNS_IN_BAND_16S
 	// Quantize the current row of results for each 16-bit output band
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
 	lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, output_width);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
 	highlow_row_ptr += PackRuns16s(highlow_row_ptr, output_width);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 	highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, output_width);
 
 	lowlow_row_ptr += lowlow_pitch;
 #else
 	// Quantize the first row of results for each 16-bit highpass band
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 
 	// Advance to the next output rows
 	lowlow_row_ptr += lowlow_pitch;
@@ -15260,20 +15269,20 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 
 #if _PACK_RUNS_IN_BAND_16S
 		// Quantize the current row of results for each 16-bit output band
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
 		lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, output_width);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
 		highlow_row_ptr += PackRuns16s(highlow_row_ptr, output_width);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 		highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, output_width);
 
 		// Advance to the next output rows
 		lowlow_row_ptr += lowlow_pitch;
 #else
 		// Quantize the current row of results for each 16-bit output band
-		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+		QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+		QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 
 		// Advance to the next output rows
 		lowlow_row_ptr += lowlow_pitch;
@@ -15326,17 +15335,17 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 
 #if _PACK_RUNS_IN_BAND_16S
 	// Quantize the current row of results for each 16-bit output band
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
 	lowhigh_row_ptr += PackRuns16s(lowhigh_row_ptr, output_width);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
 	highlow_row_ptr += PackRuns16s(highlow_row_ptr, output_width);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 	highhigh_row_ptr += PackRuns16s(highhigh_row_ptr, output_width);
 #else
 	// Quantize the last row of results for each 16-bit output band
-	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization);
-	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization);
-	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization);
+	QuantizeRow16sTo16s(lowhigh_buffer, lowhigh_row_ptr, output_width, lowhigh_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highlow_buffer, highlow_row_ptr, output_width, highlow_quantization, midpoint_prequant);
+	QuantizeRow16sTo16s(highhigh_buffer, highhigh_row_ptr, output_width, highhigh_quantization, midpoint_prequant);
 #endif
 }
 
@@ -19753,7 +19762,6 @@ void InvertHorizontalRow16s8sTo16sBuffered(PIXEL *lowpass,  			// Row of horizon
 #endif
 
 
-
 #if _PROCESSOR_DISPATCH
 
 __declspec(cpu_dispatch(Pentium_4,Generic))
@@ -20226,7 +20234,6 @@ void BypassHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coe
 		colptr[column] = SATURATE(even);
 	}
 }
-
 
 
 #if _PROCESSOR_DISPATCH
@@ -24259,7 +24266,6 @@ void InvertSpatialQuant1x16s(PIXEL *lowlow_band, int lowlow_pitch,
 #endif
 
 
-
 #if _PROCESSOR_DISPATCH
 
 __declspec(cpu_dispatch(Pentium_4,Generic))
@@ -25401,7 +25407,6 @@ void InvertSpatialPrescaledQuant8s(PIXEL8S *lowlow_band, int lowlow_pitch,
 }
 
 #endif
-
 
 
 #if _PROCESSOR_DISPATCH

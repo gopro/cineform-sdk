@@ -43,7 +43,8 @@ void FilterHorizontalRowScaled16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 
 // Apply the lowpass and highpass horizontal filters to one row and scale the results
 void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
-					  int width, int lowpass_scale, int highpass_scale, int lp_divisor);
+					  int width, int lowpass_scale, int highpass_scale, int lp_divisor,
+					  int midpoint_prequant);
 
 // Apply the lowpass and highpass horizontal filters to one row and scale the results
 void FilterHorizontalRowQuant16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
@@ -229,7 +230,8 @@ void FilterSpatialQuant16s(PIXEL *input_image, int input_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
 						   PIXEL *highhigh_band, int highhigh_pitch,
 						   PIXEL *buffer, size_t buffer_size,
-						   ROI roi, int quantization[4]);
+						   ROI roi, int quantization[4],
+						   int midpoint_prequant);
 
 // Apply the forward spatial (horizontal and vertical) transform with quantization differencing the LL band
 void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
@@ -238,7 +240,8 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 						   PIXEL *highlow_band, int highlow_pitch,
 						   PIXEL *highhigh_band, int highhigh_pitch,
 						   PIXEL *buffer, size_t buffer_size,
-						   ROI roi, int quantization[4]);
+						   ROI roi, int quantization[4],
+						   int midpoint_prequant);
 
 // Compute the forward spatial transform with prescaling and quantization
 void FilterSpatialPrescaleQuant16s(PIXEL *input_image, int input_pitch,
@@ -256,7 +259,8 @@ void FilterSpatialV210Quant16s(PIXEL *input_image, int input_pitch,
 							   PIXEL *highlow_band, int highlow_pitch,
 							   PIXEL *highhigh_band, int highhigh_pitch,
 							   PIXEL *buffer, size_t buffer_size, ROI roi,
-							   int quantization[4]);
+							   int quantization[4],
+							   int midpoint_prequant);
 
 
 void FilterSpatialQuant16sToCoded(struct encoder *encoder,
@@ -275,7 +279,8 @@ void FilterSpatialYUVQuant16s(uint8_t *input_data, int input_pitch,
 							  PIXEL *highhigh_band, int highhigh_pitch,
 							  PIXEL *buffer, size_t buffer_size, ROI roi,
 							  int channel, int quantization[4], FRAME_INFO *frame, 
-							  int precision, int limit_yuv, int conv_601_709);
+							  int precision, int limit_yuv, int conv_601_709,
+							  int midpoint_prequant);
 
 // Forward spatial (horizontal and vertical) transform
 void FilterSpatial8s(PIXEL *input_image, int input_pitch,

@@ -141,8 +141,13 @@ void QuantizeRow16s(PIXEL16S *rowptr, int length, int divisor);
 // Quantize a row of 8-bit signed coefficients using inplace computation
 //void QuantizeRow8s(PIXEL8S *rowptr, int length, int divisor);
 
-// Quantize a row of 16-bit signed coefficients without overwriting the input
-void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor);
+// Quantize a row of 16-bit signed coefficients without overwriting the input.
+// midpoint_prequant is the encoder's prequant divisor (encoder->q.midpoint_prequant);
+// 0 disables the prequant midpoint.  It is passed explicitly so that this kernel
+// stays a pure function of its arguments: kernels like this are the seam that
+// per-ISA implementations will be plugged into.
+void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
+	int midpoint_prequant);
 
 #if 0
 // Quantize a row of 16-bit signed coefficients (overwriting the input row) and then
@@ -152,7 +157,8 @@ void QuantizeRow16sToCoded(struct encoder *encoder, BITSTREAM *stream, PIXEL *in
 #endif
 
 // Quantize a row of 16-bit signed coefficients and pack to 8 bits
-//void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor);
+void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
+	int midpoint_prequant);
 
 void DequantizeBandRow(PIXEL8S *input, int width, int quantization, PIXEL *output);
 void DequantizeBandRow16s(PIXEL16S *input, int width, int quantization, PIXEL16S *output);
