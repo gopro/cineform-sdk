@@ -26,7 +26,6 @@
 #define DEBUG  (1 && _DEBUG)
 #endif
 #define TIMING (1 && _TIMING)
-#define XMMOPT (1 && _XMMOPT)
 
 #include <assert.h>
 #include <limits.h>

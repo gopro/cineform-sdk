@@ -30,9 +30,6 @@
 #ifndef TIMING
 #define TIMING (1 && _TIMING)
 #endif
-#ifndef XMMOPT
-#define XMMOPT (1 && _XMMOPT)
-#endif
 
 #ifdef _WIN32
 #include <windows.h>

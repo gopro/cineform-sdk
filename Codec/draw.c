@@ -28,7 +28,6 @@
 #define DEBUG  (1 && _DEBUG)
 #endif
 #define TIMING (1 && _TIMING)
-#define XMMOPT (1 && _XMMOPT)
 
 #include <stdlib.h>
 #include <string.h>		// Use memcpy to copy runs of image pixels

@@ -36,7 +36,6 @@
 #include "convert.h"
 #include "timing.h"
 
-#define XMMOPT (1 && _XMMOPT)
 #define DEBUG  (1 && _DEBUG)
 #define TIMING (1 && _TIMING)
 
@@ -327,97 +326,10 @@ void FilterVerticalMiddleStrip(PIXEL *input[6], int width, PIXEL *lowpass, PIXEL
 	PIXEL *highpass_ptr = highpass;
 	int column;
 
-#if (1 && XMMOPT)
-	__m128i *lowpass_group_ptr = (__m128i *)lowpass_ptr;
-	__m128i *highpass_group_ptr = (__m128i *)highpass_ptr;
-
-	int column_step = 8;
-	int post_column = width - (width % column_step);
-#endif
 
 	// Begin processing at the left hand column
 	column = 0;
 
-#if (1 && XMMOPT)
-
-	// Process a group of eight pixels at a time
-	for (; column < post_column; column += column_step)
-	{
-		__m128i low_epi16;
-		__m128i sum_epi16;
-		__m128i sum8_epi16;
-		__m128i quad_epi16;
-		__m128i mask_epi16;
-		__m128i half_epi16;
-
-		// Load the first row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[0][column]);
-
-		// Initialize the highpass filter sum
-		sum_epi16 = _mm_setzero_si128();
-
-		// Multiply each pixel by the first filter coefficient and sum the result
-		sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-		// Load the second row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[1][column]);
-
-		// Multiply each pixel by the second filter coefficient and sum the result
-		sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-		// Load the third row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[2][column]);
-
-		// Initialize the lowpass sum
-		low_epi16 = quad_epi16;
-
-		// Multiply each pixel by the third filter coefficient and sum the result
-		sum8_epi16 = _mm_setzero_si128();
-		sum8_epi16 = _mm_adds_epi16(sum8_epi16, quad_epi16);
-
-		// Load the fourth row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[3][column]);
-
-		// Compute the lowpass results
-		low_epi16 = _mm_adds_epi16(low_epi16, quad_epi16);
-
-		// Store the lowpass results
-		_mm_store_si128(lowpass_group_ptr++, low_epi16);
-
-		// Multiply each pixel by the fourth filter coefficient and sum the result
-		sum8_epi16 = _mm_subs_epi16(sum8_epi16, quad_epi16);
-
-		// Load the fifth row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[4][column]);
-
-		// Multiply each pixel by the fifth filter coefficient and sum the result
-		sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-		// Load the sixth (last) row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[5][column]);
-
-		// Multiply each pixel by the sixth filter coefficient and sum the result
-		sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-
-		half_epi16 = _mm_set1_epi16(4); //was 4
-		sum_epi16 = _mm_adds_epi16(sum_epi16, half_epi16); // +7 rounding
-		sum_epi16 = _mm_srai_epi16(sum_epi16, 3); // divide 8
-
-		sum_epi16 = _mm_adds_epi16(sum_epi16, sum8_epi16);
-
-		// Store the highpass results
-		_mm_store_si128(highpass_group_ptr++, sum_epi16);
-	}
-
-	// Should have terminated the fast loop at the post processing column
-	assert(column == post_column);
-
-	// Update the pointers to the lowpass and highpass results
-	lowpass_ptr = (PIXEL *)lowpass_group_ptr;
-	highpass_ptr = (PIXEL *)highpass_group_ptr;
-
-#endif
 
 	for (; column < width; column++)
 	{
@@ -468,148 +380,10 @@ void FilterVerticalMiddleStripQuantBoth(PIXEL *input[6], int width,
 	}
 #endif
 
-#if (1 && XMMOPT)
-	__m128i *lowpass_group_ptr = (__m128i *)lowpass_ptr;
-	__m128i *highpass_group_ptr = (__m128i *)highpass_ptr;
-
-	int column_step = 8;
-	int post_column = width - (width % column_step);
-#endif
 
 	// Begin processing at the left hand column
 	int column = 0;
 
-#if (1 && XMMOPT)
-
-	// Process a group of eight pixels at a time
-	for (; column < post_column; column += column_step)
-	{
-		__m128i low_epi16;
-		__m128i sum_epi16;
-		__m128i sum8_epi16;
-		__m128i quad_epi16;
-		__m128i mask_epi16;
-		__m128i half_epi16;
-		__m128i sign_epi16;
-
-#if MIDPOINT_PREQUANT
-		__m128i lowpass_quant_epi16 = _mm_set1_epi16(lowpass_multiplier);
-		__m128i highpass_quant_epi16 = _mm_set1_epi16(highpass_multiplier);
-
-		__m128i lowpass_offset_epi16 = _mm_set1_epi16(lowpass_midpoint);
-		__m128i highpass_offset_epi16 = _mm_set1_epi16(highpass_midpoint);
-#endif
-		// Load the first row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[0][column]);
-
-		// Initialize the highpass filter sum
-		sum_epi16 = _mm_setzero_si128();
-
-		// Multiply each pixel by the first filter coefficient and sum the result
-		sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-		// Load the second row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[1][column]);
-
-		// Multiply each pixel by the second filter coefficient and sum the result
-		sum_epi16 = _mm_subs_epi16(sum_epi16, quad_epi16);
-
-		// Load the third row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[2][column]);
-
-		// Initialize the lowpass sum
-		low_epi16 = quad_epi16;
-
-		// Multiply each pixel by the third filter coefficient and sum the result
-		sum8_epi16 = _mm_setzero_si128();
-		sum8_epi16 = _mm_adds_epi16(sum8_epi16, quad_epi16);
-
-		// Load the fourth row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[3][column]);
-
-		// Compute the lowpass results
-		low_epi16 = _mm_adds_epi16(low_epi16, quad_epi16);
-
-		// Quantize the lowpass results
-
-		// Compute the sign
-		//sign_epi16 = _mm_cmplt_epi16(low_epi16, zero_si128);
-		sign_epi16 = _mm_cmplt_epi16(low_epi16, _mm_setzero_si128());
-
-		// Compute the absolute value
-		low_epi16 = _mm_xor_si128(low_epi16, sign_epi16);
-		low_epi16 = _mm_sub_epi16(low_epi16, sign_epi16);
-
-#if MIDPOINT_PREQUANT
-		// Add the prequant_midpoint for quantization rounding
-		low_epi16 = _mm_add_epi16(low_epi16, lowpass_offset_epi16);
-#endif
-		// Multiply by the quantization factor
-		low_epi16 = _mm_mulhi_epu16(low_epi16, lowpass_quant_epi16);
-
-		// Restore the sign
-		low_epi16 = _mm_xor_si128(low_epi16, sign_epi16);
-		low_epi16 = _mm_sub_epi16(low_epi16, sign_epi16);
-
-		// Store the lowpass results
-		_mm_store_si128(lowpass_group_ptr++, low_epi16);
-		//_mm_stream_si128(lowpass_group_ptr++, low_epi16);
-
-		// Multiply each pixel by the fourth filter coefficient and sum the result
-		sum8_epi16 = _mm_subs_epi16(sum8_epi16, quad_epi16);
-
-		// Load the fifth row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[4][column]);
-
-		// Multiply each pixel by the fifth filter coefficient and sum the result
-		sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-		// Load the sixth (last) row of pixels
-		quad_epi16 = _mm_load_si128((__m128i *)&input[5][column]);
-
-		// Multiply each pixel by the sixth filter coefficient and sum the result
-		sum_epi16 = _mm_adds_epi16(sum_epi16, quad_epi16);
-
-		half_epi16 = _mm_set1_epi16(4); //was 4
-		sum_epi16 = _mm_adds_epi16(sum_epi16, half_epi16); // +7 rounding
-		sum_epi16 = _mm_srai_epi16(sum_epi16, 3); // divide 8
-
-		sum_epi16 = _mm_adds_epi16(sum_epi16, sum8_epi16);
-
-		// Quantize the highpass results
-
-		// Compute the sign
-		//sign_epi16 = _mm_cmplt_epi16(sum_epi16, zero_si128);
-		sign_epi16 = _mm_cmplt_epi16(sum_epi16, _mm_setzero_si128());
-
-		// Compute the absolute value
-		sum_epi16 = _mm_xor_si128(sum_epi16, sign_epi16);
-		sum_epi16 = _mm_sub_epi16(sum_epi16, sign_epi16);
-
-#if MIDPOINT_PREQUANT
-		// Add the prequant_midpoint for quantization rounding
-		sum_epi16 = _mm_add_epi16(sum_epi16, highpass_offset_epi16);
-#endif
-		// Multiply by the quantization factor
-		sum_epi16 = _mm_mulhi_epu16(sum_epi16, highpass_quant_epi16);
-
-		// Restore the sign
-		sum_epi16 = _mm_xor_si128(sum_epi16, sign_epi16);
-		sum_epi16 = _mm_sub_epi16(sum_epi16, sign_epi16);
-
-		// Store the highpass results
-		_mm_store_si128(highpass_group_ptr++, sum_epi16);
-		//_mm_stream_si128(highpass_group_ptr++, sum_epi16);
-	}
-
-	// Should have terminated the fast loop at the post processing column
-	assert(column == post_column);
-
-	// Update the pointers to the lowpass and highpass results
-	lowpass_ptr = (PIXEL *)lowpass_group_ptr;
-	highpass_ptr = (PIXEL *)highpass_group_ptr;
-
-#endif
 
 	for (; column < width; column++)
 	{

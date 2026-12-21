@@ -26,7 +26,6 @@
 #define DEBUG  (1 && _DEBUG)
 #endif
 #define TIMING (1 && _TIMING)
-#define XMMOPT (1 && _XMMOPT)
 
 #ifdef _WIN32
 #define SYSLOG	0
@@ -1390,77 +1389,6 @@ int FindNonZero(PIXEL *rowptr, int length)
 	PIXEL *pixptr = rowptr;
 	int index = 0;
 
-#if (0 && XMMOPT)
-
-	int stepsize = 8;
-
-	if (length >= stepsize)
-	{
-		__m64 *quad_ptr = (__m64 *)pixptr;
-
-		// Table that maps zero mask to position of first nonzero value
-		static const unsigned char nonzero_index[] = {
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 5,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 6,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 5,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 7,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 5,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 6,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 5,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 8
-		};
-
-		// Use MMX instructions to check eight coefficients at once
-		while ((length - index) >= stepsize)
-		{
-			__m64 quad1_pi16;
-			__m64 quad2_pi16;
-			__m64 run_pu8;
-			__m64 mask_pu8;
-			int mask;
-			int count;
-
-			// Read eight pixels
-			quad1_pi16 = *(quad_ptr++);
-			quad2_pi16 = *(quad_ptr++);
-
-			// Pack the pixels into bytes
-			run_pu8 = _mm_packs_pi16(quad1_pi16, quad2_pi16);
-
-			// Compare each pixel with zero
-			mask_pu8 = _mm_cmpeq_pi8(run_pu8, _mm_setzero_si64());
-
-			// Create an eight bit mask
-			mask = _mm_movemask_pi8(mask_pu8);
-
-			// Lookup the count to the first nonzero value in the run
-			count = nonzero_index[mask];
-
-			// Advance the index into the row of pixels
-			index += count;
-
-			// Terminate the loop if the run was not all zeros
-			if (count < stepsize) {
-				//_mm_empty();
-				goto finish;
-			}
-		}
-
-		//_mm_empty();	// Clear the mmx register state
-
-		// Update the pixel pointer with the result of the fast search
-		pixptr = (PIXEL *)quad_ptr;
-	}
-
-#endif
 #if 0
 
 	// Search the rest of the row by int32_t words for a nonzero value
@@ -1512,71 +1440,6 @@ int FindNonZeroPacked(PIXEL8S *rowptr, int length)
 	PIXEL8S *pixptr = rowptr;
 	int index = 0;
 
-#if (0 && XMMOPT)
-
-	int stepsize = 8;
-
-	if (length >= stepsize)
-	{
-		__m64 *quad_ptr = (__m64 *)pixptr;
-
-		// Table that maps zero mask to position of first nonzero value
-		static const unsigned char nonzero_index[] = {
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 5,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 6,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 5,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 7,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 5,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 6,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 5,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 4,
-			0, 1, 0, 2, 0, 1, 0, 3, 0, 1, 0, 2, 0, 1, 0, 8
-		};
-
-		// Use MMX instructions to check eight coefficients at once
-		while ((length - index) >= stepsize)
-		{
-			__m64 quad_pi8;
-			__m64 mask_pi8;
-			int mask;
-			int count;
-
-			// Read eight pixels
-			quad_pi8 = *(quad_ptr++);
-
-			// Compare each pixel with zero
-			mask_pi8 = _mm_cmpeq_pi8(quad_pi8, _mm_setzero_si64());
-
-			// Create an eight bit mask
-			mask = _mm_movemask_pi8(mask_pi8);
-
-			// Lookup the count to the first nonzero value in the run
-			count = nonzero_index[mask];
-
-			// Advance the index into the row of pixels
-			index += count;
-
-			// Terminate the loop if the run was not all zeros
-			if (count < stepsize) {
-				//_mm_empty();
-				goto finish;
-			}
-		}
-
-		//_mm_empty();	// Clear the mmx register state
-
-		// Update the pixel pointer with the result of the fast search
-		pixptr = (PIXEL8S *)quad_ptr;
-	}
-
-#endif
 
 	// Search the rest of the row for a nonzero value
 	for (; index < length; index++)

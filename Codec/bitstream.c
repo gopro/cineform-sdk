@@ -29,7 +29,6 @@
 #endif
 
 #define TIMING (1 && _TIMING)
-#define XMMOPT (1 && _XMMOPT)
 #define ASMOPT (1 && _ASMOPT)
 
 //#include <stddef.h>

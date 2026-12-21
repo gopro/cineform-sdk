@@ -48,13 +48,6 @@
 #endif
 
 // Enable use of x86 SIMD instructions for code optimization (x86/x64 only)
-#ifndef _XMMOPT
-#if defined(_M_IX86) || defined(_M_X64) || defined(__i386__) || defined(__x86_64__)
-#define _XMMOPT 1
-#else
-#define _XMMOPT 0
-#endif
-#endif
 
 #ifndef _MAX_CPUS
 #define _MAX_CPUS 32

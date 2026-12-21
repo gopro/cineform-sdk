@@ -29,7 +29,6 @@
 #define DEBUG  (1 && _DEBUG)
 #endif
 #define TIMING (1 && _TIMING)
-#define XMMOPT (1 && _XMMOPT)
 
 
 #if (DEBUG && _WIN32)
@@ -557,42 +556,6 @@ void Quantize16s(PIXEL *image, int width, int height, int pitch, int divisor)
 
 		column = 0;
 
-#if (1 && XMMOPT)
-		__m128i *input_ptr = (__m128i *)rowptr;
-		__m128i quant_epi16 = _mm_set1_epi16(multiplier);
-		__m128i zero_si128 = _mm_setzero_si128();
-		//__m128i round_epi16 = _mm_set1_epi16(1);
-		__m128i sign_epi16;
-		__m128i input1_epi16;
-		__m128i input2_epi16;
-		__m128i result_epi16;
-
-		// Quantize eight signed coefficients in parallel
-		for (; column < post_column; column += column_step)
-		{
-			// Load eight pixels and compute the sign
-			input1_epi16 = _mm_load_si128(input_ptr);
-			sign_epi16 = _mm_cmplt_epi16(input1_epi16, zero_si128);
-
-			// Compute the absolute value
-			input1_epi16 = _mm_xor_si128(input1_epi16, sign_epi16);
-			input1_epi16 = _mm_sub_epi16(input1_epi16, sign_epi16);
-
-			// Multiply by the quantization factor
-			result_epi16 = _mm_mulhi_epu16(input1_epi16, quant_epi16);
-
-			// Restore the sign
-			result_epi16 = _mm_xor_si128(result_epi16, sign_epi16);
-			result_epi16 = _mm_sub_epi16(result_epi16, sign_epi16);
-
-			// Store the results and advance to the next group
-			_mm_store_si128(input_ptr++, result_epi16);
-		}
-
-		// Check that the fast loop terminated at the post processing column
-		assert(column == post_column);
-
-#endif
 
 		// Finish the rest of the row
 		for (; column < width; column++)
@@ -630,57 +593,6 @@ void Quantize8s(PIXEL8S *image, int width, int height, int pitch, int divisor)
 
 		column = 0;
 
-#if (1 && XMMOPT)
-		__m128i *group_ptr = (__m128i *)rowptr;
-		__m128i quant_epi16 = _mm_set1_epi16(multiplier);
-		__m128i zero_si128 = _mm_setzero_si128();
-		//__m128i round_epi16 = _mm_set1_epi16(1);
-		__m128i group_epi8;
-		__m128i sign_epi8;
-		__m128i input1_epi16;
-		__m128i input2_epi16;
-		__m128i result_epi8;
-
-		// Quantize sixteen signed bytes in parallel
-		for (; column < post_column; column += column_step)
-		{
-			// Load sixteen pixels and compute the sign
-			group_epi8 = _mm_load_si128(group_ptr);
-			sign_epi8 = _mm_cmplt_epi8(group_epi8, zero_si128);
-
-			// Compute the absolute value
-			group_epi8 = _mm_xor_si128(group_epi8, sign_epi8);
-			group_epi8 = _mm_sub_epi8(group_epi8, sign_epi8);
-
-			// Unpack the first (lower) eight pixels
-			input1_epi16 = _mm_unpacklo_epi8(group_epi8, zero_si128);
-			//input1_epi16 = _mm_add_epi16(input1_epi16, round_epi16);
-
-			// Multiply by the quantization factor
-			input1_epi16 = _mm_mulhi_epu16(input1_epi16, quant_epi16);
-
-			// Unpack the second (upper) eight pixels
-			input2_epi16 = _mm_unpackhi_epi8(group_epi8, zero_si128);
-			//input2_epi16 = _mm_add_epi16(input2_epi16, round_epi16);
-
-			// Multiply by the quantization factor
-			input2_epi16 = _mm_mulhi_epu16(input2_epi16, quant_epi16);
-
-			// Pack the results
-			result_epi8 = _mm_packs_epi16(input1_epi16, input2_epi16);
-
-			// Restore the sign
-			result_epi8 = _mm_xor_si128(result_epi8, sign_epi8);
-			result_epi8 = _mm_sub_epi8(result_epi8, sign_epi8);
-
-			// Save the packed results and advance to the next group
-			_mm_store_si128(group_ptr++, result_epi8);
-		}
-
-		// Check that the fast loop terminated at the post processing column
-		assert(column == post_column);
-
-#endif
 
 		// Finish the rest of the row
 		for (; column < width; column++)

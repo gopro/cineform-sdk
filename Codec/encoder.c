@@ -82,9 +82,6 @@
 #ifndef TIMING
 #define TIMING (1 && _TIMING)
 #endif
-#ifndef XMMOPT
-#define XMMOPT (1 && _XMMOPT)
-#endif
 #ifndef DUMP
 #define DUMP   (0 && _DUMP)
 #endif
