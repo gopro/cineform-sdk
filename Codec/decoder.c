@@ -13025,7 +13025,12 @@ void ReconstructWaveletBand(DECODER *decoder, TRANSFORM *transform, int channel,
 		// Check that the lowpass band has not already been reconstructed
 		//assert((lowpass->band_valid_flags & BAND_VALID_MASK(0)) == 0);
 
-		if(!allocations_only)
+		if(allocations_only)
+		{
+			// Mark band 0 as expected so BANDS_ALL_VALID(lowpass) waits for this transform
+			UpdateWaveletBandStartedFlags(decoder, lowpass, 0);
+		}
+		else
 		{
 			// Check that all of the wavelet bands have been decoded
 			//assert(BANDS_ALL_VALID(wavelet));
@@ -13087,7 +13092,12 @@ void ReconstructWaveletBand(DECODER *decoder, TRANSFORM *transform, int channel,
 		transform->wavelet[lowpass_index] = lowpass;
 #endif
 
-		if(!allocations_only)
+		if(allocations_only)
+		{
+			// Mark band 0 as expected so BANDS_ALL_VALID(lowpass) waits for this transform
+			UpdateWaveletBandStartedFlags(decoder, lowpass, 0);
+		}
+		else
 		{
 			// Check that the lowpass band has not already been reconstructed
 			assert((lowpass->band_valid_flags & BAND_VALID_MASK(0)) == 0);
@@ -13147,7 +13157,12 @@ void ReconstructWaveletBand(DECODER *decoder, TRANSFORM *transform, int channel,
 		transform->wavelet[highpass_index] = highpass;
 #endif
 
-		if(!allocations_only)
+		if(allocations_only)
+		{
+			// Mark band 1 as expected so BANDS_ALL_VALID(highpass) waits for this transform
+			UpdateWaveletBandStartedFlags(decoder, highpass, 1);
+		}
+		else
 		{
 			// Check that the highpass band has not already been reconstructed
 			assert((highpass->band_valid_flags & BAND_VALID_MASK(1)) == 0);
@@ -13223,7 +13238,13 @@ void ReconstructWaveletBand(DECODER *decoder, TRANSFORM *transform, int channel,
 		}
 #endif
 
-		if(!allocations_only)
+		if(allocations_only)
+		{
+			// Mark band 0 as expected in both frame wavelets
+			UpdateWaveletBandStartedFlags(decoder, frame[0], 0);
+			UpdateWaveletBandStartedFlags(decoder, frame[1], 0);
+		}
+		else
 		{
 			// Check that the lowpass bands have not already been reconstructed
 			assert((frame[0]->band_valid_flags & BAND_VALID_MASK(0)) == 0);
@@ -17115,6 +17136,7 @@ void ConvertQuarterFrameToBuffer(DECODER *decoder, TRANSFORM **transform_array, 
 			// Wait for all of the worker threads to finish
 			ThreadPoolWaitAllDone(&decoder->worker_thread.pool);
 
+			decoder->frame.alpha_Companded = 1;
 			decoder->RGBFilterBufferPhase = 0;
 		}
 #endif
@@ -26136,6 +26158,7 @@ CODEC_ERROR ReconstructSampleFrameYUV422ToBuffer(DECODER *decoder, int frame, ui
 			// Wait for all of the worker threads to finish
 			ThreadPoolWaitAllDone(&decoder->worker_thread.pool);
 
+			decoder->frame.alpha_Companded = 1;
 			decoder->RGBFilterBufferPhase = 0;
 			return CODEC_ERROR_OKAY;
 #endif
@@ -26492,6 +26515,7 @@ CODEC_ERROR ReconstructSampleFrameYUV422ToBuffer(DECODER *decoder, int frame, ui
 						// Wait for all of the worker threads to finish
 						ThreadPoolWaitAllDone(&decoder->worker_thread.pool);
 
+						decoder->frame.alpha_Companded = 1;
 						decoder->RGBFilterBufferPhase = 0;
 					}
 #endif
@@ -26738,6 +26762,7 @@ CODEC_ERROR ReconstructSampleFrameRGB444ToBuffer(DECODER *decoder, int frame, ui
 				// Wait for all of the worker threads to finish
 				ThreadPoolWaitAllDone(&decoder->worker_thread.pool);
 
+				decoder->frame.alpha_Companded = 1;
 				decoder->RGBFilterBufferPhase = 0;
 			}
 #endif
@@ -26845,6 +26870,7 @@ CODEC_ERROR ReconstructSampleFrameRGB444ToBuffer(DECODER *decoder, int frame, ui
 				// Wait for all of the worker threads to finish
 				ThreadPoolWaitAllDone(&decoder->worker_thread.pool);
 
+				decoder->frame.alpha_Companded = 1;
 				decoder->RGBFilterBufferPhase = 0;
 			}
 #endif
