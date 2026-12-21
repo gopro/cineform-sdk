@@ -3431,10 +3431,11 @@ void ConvertYUV16sRowToV210(PIXEL *input, uint8_t *output, int frame_width)
 	// Start processing at the leftmost column
 	int column = 0;
 
-#if (1 && XMMOPT)
-
 	// Process twelve values of luma and chroma per loop iteration
 	const int column_step = 2 * v210_column_step;
+
+#if (1 && XMMOPT)
+
 	const int fast_width = 2 * v210_fast_width;
 
 	// Column at which post processing must begin
@@ -13800,10 +13801,10 @@ void ConvertPlanarYUVToV210(PIXEL *planar_output[], int planar_pitch[], ROI roi,
 		// Should have exited the loop at the post processing column
 		assert(column == post_column);
 
+		output_column = (int)((uint32_t *)output_ptr - output_row_ptr);
+
 #endif
 
-
-		output_column = (int)((uint32_t *)output_ptr - output_row_ptr);
 
 		// Process the rest of the column
 		for (; column < width/*v210_width*/; column += v210_column_step)
@@ -14457,158 +14458,11 @@ void ConvertRGB24RowToYUV(uint8_t *input, uint8_t *output, int length)
 }
 
 
-#if _PROCESSOR_DISPATCH
-
-__declspec(cpu_dispatch(Pentium_4,Generic))
-
-// Pack one row of 16-bit unpacked luma and chroma into 8-bit luma and chroma (4:2:2 sampling)
-void ConvertUnpacked16sRowToPacked8u(PIXEL **channel_row_ptr, int num_channels,
-									 uint8_t *output_ptr, int length, int format)
-{
-	// Stub routine for processor specific dispatch
-}
-
-#endif
 
 
-#if _PROCESSOR_GENERIC
-
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Generic))
-#endif
-
-// Pack one row of 16-bit unpacked luma and chroma into 8-bit luma and chroma (4:2:2 sampling)
-void ConvertUnpacked16sRowToPacked8u(PIXEL **channel_row_ptr, int num_channels,
-									 uint8_t *output_ptr, int length, int format)
-{
-	// Note: This routine swaps the chroma values
-	PIXEL16U *y_input_ptr = channel_row_ptr[0];
-	PIXEL16U *u_input_ptr = channel_row_ptr[2];
-	PIXEL16U *v_input_ptr = channel_row_ptr[1];
-
-	uint8_t *yuv_output_ptr = output_ptr;
-
-	// The scale shift for converting 16-bit pixels to 8-bit pixels
-	//const int descale = 8;
-
-	// Start processing at the leftmost column
-	int column = 0;
-
-#if (1 && XMMOPT)
-
-	// Process eight values of luma and chroma per loop iteration
-	const int column_step = 8;
-
-	// Column at which post processing must begin
-	int post_column = length - (length % column_step);
-
-	// Initialize the input pointers into each channel
-	__m64 *y_ptr = (__m64 *)y_input_ptr;
-	__m64 *u_ptr = (__m64 *)u_input_ptr;
-	__m64 *v_ptr = (__m64 *)v_input_ptr;
-
-	// Initialize the output pointer for the packed YUV results
-	__m64 *yuv_ptr = (__m64 *)yuv_output_ptr;
-
-	for (; column < post_column; column += column_step)
-	{
-		int chroma_column = column/2;
-
-		__m64 y1_pi16;
-		__m64 y2_pi16;
-		__m64 u1_pi16;
-		__m64 v1_pi16;
-		__m64 uv_pi16;
-		__m64 yuv1_pi16;
-		__m64 yuv2_pi16;
-		__m64 yuv_pi8;
-
-		// Load four u chroma values
-		u1_pi16 = *(u_ptr++);
-
-		// Load four v chroma values
-		v1_pi16 = *(v_ptr++);
-
-		// Load the first four luma values
-		y1_pi16 = *(y_ptr++);
-
-		// Load the second four luma values
-		y2_pi16 = *(y_ptr++);
-#if 0
-		// Reduce the pixel values to eight bits
-		u1_pi16 = _mm_srli_pi16(u1_pi16, descale);
-		v1_pi16 = _mm_srli_pi16(v1_pi16, descale);
-		y1_pi16 = _mm_srli_pi16(y1_pi16, descale);
-		y2_pi16 = _mm_srli_pi16(y2_pi16, descale);
-#endif
-		// Interleave the first two chroma values
-		uv_pi16 = _mm_unpacklo_pi16(u1_pi16, v1_pi16);
-
-		// Interleave the first two luma values with the first two chroma values
-		yuv1_pi16 = _mm_unpacklo_pi16(y1_pi16, uv_pi16);
-
-		// Interleave the second two luma values with the second two chroma values
-		yuv2_pi16 = _mm_unpackhi_pi16(y1_pi16, uv_pi16);
-
-		// Pack the first four interleaved luma and chroma values
-		yuv_pi8 = _mm_packs_pu16(yuv1_pi16, yuv2_pi16);
-
-		// Store the first four interleaved luma and chroma values
-		*(yuv_ptr++) = yuv_pi8;
-
-		// Interleave the second two chroma values
-		uv_pi16 = _mm_unpackhi_pi16(u1_pi16, v1_pi16);
-
-		// Interleave the third two luma values with the third two chroma values
-		yuv1_pi16 = _mm_unpacklo_pi16(y2_pi16, uv_pi16);
-
-		// Interleave the fourth two luma values with the fourth two chroma values
-		yuv2_pi16 = _mm_unpackhi_pi16(y2_pi16, uv_pi16);
-
-		// Pack the second four interleaved luma and chroma values
-		yuv_pi8 = _mm_packs_pu16(yuv1_pi16, yuv2_pi16);
-
-		// Store the second four interleaved luma and chroma values
-		*(yuv_ptr++) = yuv_pi8;
-	}
-
-	// Clear the mmx register state
-	//_mm_empty();
-
-	// Check that the fast loop terminated at the post processing column
-	assert(column == post_column);
-
-#endif
-
-	// Need to handle the rest of the conversion outside of the fast loop
-	y_input_ptr = (PIXEL16U *)y_ptr;
-	u_input_ptr = (PIXEL16U *)u_ptr;
-	v_input_ptr = (PIXEL16U *)v_ptr;
-	yuv_output_ptr = (uint8_t *)yuv_ptr;
-
-	for (; column < length; column += 2)
-	{
-		int y1 = *(y_input_ptr++);
-		int y2 = *(y_input_ptr++);
-
-		int u = *(u_input_ptr++);
-		int v = *(v_input_ptr++);
-
-		*(yuv_output_ptr++) = SATURATE_8U(y1);
-		*(yuv_output_ptr++) = SATURATE_8U(u);
-		*(yuv_output_ptr++) = SATURATE_8U(y2);
-		*(yuv_output_ptr++) = SATURATE_8U(v);
-	}
-}
-
-#endif
 
 
-#if _PROCESSOR_PENTIUM_4
 
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
 // Pack one row of 16-bit unpacked luma and chroma into 8-bit luma and chroma (4:2:2 sampling)
 void ConvertUnpacked16sRowToPacked8u(PIXEL **channel_row_ptr, int num_channels,
@@ -14720,13 +14574,13 @@ void ConvertUnpacked16sRowToPacked8u(PIXEL **channel_row_ptr, int num_channels,
 	// Check that the fast loop terminated at the post processing column
 	assert(column == post_column);
 
-#endif
-
 	// Need to handle the rest of the conversion outside of the fast loop
 	y_input_ptr = (PIXEL16U *)y_ptr;
 	u_input_ptr = (PIXEL16U *)u_ptr;
 	v_input_ptr = (PIXEL16U *)v_ptr;
 	yuv_output_ptr = (uint8_t *)yuv_ptr;
+
+#endif
 
 	for (; column < length; column += 2)
 	{
@@ -14753,7 +14607,6 @@ void ConvertUnpacked16sRowToPacked8u(PIXEL **channel_row_ptr, int num_channels,
 	}
 }
 
-#endif
 
 
 
@@ -15498,9 +15351,6 @@ void ConvertUnpacked16sRowToRGB24(PIXEL **channel_row_ptr, int num_channels,
 
 #if 0	//_PROCESSOR_PENTIUM_4
 
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
 // Convert one row of 16-bit unpacked luma and chroma into 8-bit RGB24
 void ConvertUnpacked16sRowToRGB24(PIXEL **channel_row_ptr, int num_channels,
@@ -16163,9 +16013,6 @@ void ConvertYUVStripPlanarToV210(PIXEL *planar_output[], int planar_pitch[], ROI
 
 #if 0	//_PROCESSOR_PENTIUM_4
 
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
 // Convert one row of 16-bit unpacked luma and chroma into 8-bit RGBA32
 void ConvertUnpacked16sRowToRGB32(PIXEL **channel_row_ptr, int num_channels,
@@ -17723,9 +17570,9 @@ void ConvertRGB2YUV(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 
 		// Advance the output pointer to the next row
 		outputline += output_pitch * row;
-		outptr = (__m128i *)outputline;
 
 #if (1 && XMMOPT)
+		outptr = (__m128i *)outputline;
 
 		// The reconstruction filters use pixels starting at the first column
 		for (; column < post_column; column += column_step)
@@ -18220,9 +18067,9 @@ void ConvertRGB2UYVY(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 
 		// Advance the output pointer to the next row
 		outputline += output_pitch * row;
-		outptr = (__m128i *)outputline;
 
 #if (1 && XMMOPT)
+		outptr = (__m128i *)outputline;
 
 		// The reconstruction filters use pixels starting at the first column
 		for (; column < post_column; column += column_step)
@@ -18625,11 +18472,11 @@ void ConvertRGBA48toRGB32(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, PIX
 
 		// Advance the output pointer to the next row
 		outputline += output_pitch * row;
-		outptr = (__m128i *)outputline;
 
 		outbyteptr = (unsigned char *)outputline;
 
 #if (1 && XMMOPT)
+		outptr = (__m128i *)outputline;
 
 		// The reconstruction filters use pixels starting at the first column
 		for (; column < post_column; column += column_step)
@@ -18893,11 +18740,11 @@ void ConvertRGB48toRGB24(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 
 		// Advance the output pointer to the next row
 		outputline += output_pitch * row;
-		outptr = (__m128i *)outputline;
 
 		outbyteptr = (unsigned char *)outputline;
 
 #if (1 && XMMOPT)
+		outptr = (__m128i *)outputline;
 
 		// The reconstruction filters use pixels starting at the first column
 		for (; column < post_column; column += column_step)

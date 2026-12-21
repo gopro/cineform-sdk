@@ -101,40 +101,6 @@
 // Default memory alignment
 #define _MEMORY_ALIGNMENT		16
 
-#if 1 
-
-	// Control compilation of code for different processors
-	#ifndef _PROCESSOR_DISPATCH
-	#define _PROCESSOR_DISPATCH		0
-	#endif
-
-	// Select what processor specific code is generated
-	#ifndef _PROCESSOR_GENERIC
-	#define _PROCESSOR_GENERIC		0
-	#endif
-
-	#ifndef _PROCESSOR_PENTIUM_4
-	#define _PROCESSOR_PENTIUM_4	1
-	#endif
-
-#else // Enable support for P3/Athlon - likely too old to work
-
-	// Control compilation of code for different processors
-	#ifndef _PROCESSOR_DISPATCH
-	#define _PROCESSOR_DISPATCH		1
-	#endif
-
-	// Select what processor specific code is generated
-	#ifndef _PROCESSOR_GENERIC
-	#define _PROCESSOR_GENERIC		1
-	#endif
-
-	#ifndef _PROCESSOR_PENTIUM_4
-	#define _PROCESSOR_PENTIUM_4	1
-	#endif
-
-#endif
-
 //TODO: Enable use of the new memory allocator functions be default
 
 // Enable or disable use of the new memory allocator functions

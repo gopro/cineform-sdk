@@ -17632,63 +17632,11 @@ uint32_t DecodedFrameNumber(DECODER *decoder)
 
 /***** Start of the new code for the finite state machine (FSM) decoder *****/
 
-#if _PROCESSOR_DISPATCH
-
-__declspec(cpu_dispatch(Pentium_4,Generic))
-
-static inline void ZeroHighPassRow(PIXEL *rowptr, int length)
-{
-	// Stub routine for processor specific dispatch
-}
-#endif
 
 
-#if _PROCESSOR_GENERIC
-
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Generic))
-#endif
-
-// This version assumes that the row is a multiple of 8 bytes
-static inline void ZeroHighPassRow(PIXEL *rowptr, int length)
-{
-	int count;
-
-	// Check that the row starts on a 16-byte boundary
-	//assert(ISALIGNED(rowptr, 16));
-
-	// Check that the row length (in bytes) is a multiple of 8 byte blocks
-	assert(ISALIGNED(length, 8));
-
-	// Convert the length from pixels to 8-byte blocks
-	count = (length >> 3);
-
-	// This code assumes that at least one 8-byte block will be zeroed
-	assert(count > 0);
-
-	__asm
-	{
-	        pxor    mm0, mm0			// Zero a 16 byte register
-	        mov     eax, rowptr			// Load the pointer to the memory block
-	        mov     ebx, count			// Load the count of 8-byte blocks
-
-	loop:	movq	[eax], mm0			// Write 8 bytes of zeros
-			add		eax, 8				// Advance to the next 8 byte block
-			sub		ebx, 1				// Decrement the number of blocks
-			jg		loop
-	}
-
-	//_mm_empty();
-}
-
-#endif
 
 
-#if _PROCESSOR_PENTIUM_4
 
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
  #ifndef  _WIN64
 // This version assumes that the row is a multiple of 16 bytes
@@ -17742,7 +17690,6 @@ static inline void ZeroHighPassRow(PIXEL *rowptr, int length)
 	memset(rowptr, 0, length);
 }
  #endif
-#endif
 
 #if (0 && _DEBUG)
 

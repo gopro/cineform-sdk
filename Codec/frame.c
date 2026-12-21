@@ -11168,13 +11168,6 @@ void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int outpu
 	PIXEL *outptr;
 	int row, column;
 
-	// Definitions for optimization
-	//const int column_step = 2 * sizeof(__m64);
-	__m64 *yuvptr;
-
-	// Column at which post processing must begin
-	//int post_column = width - (width % column_step);
-
 	// The output pitch should be a positive number before inversion
 	assert(output_pitch > 0);
 
@@ -11188,116 +11181,8 @@ void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int outpu
 	{
 		for (row = 0; row < height; row++)
 		{
-			yuvptr = (__m64 *)outrow;
 			column = 0;
-
-#if (0 && XMMOPT)
-
-			for (; column < post_column; column += column_step)
-			{
-				__m64 first_pi16;	// First four signed shorts of color components
-				__m64 second_pi16;	// Second four signed shorts of color components
-
-				__m64 yyyy;		// Eight unsigned bytes of color components
-				__m64 uuuu;
-				__m64 vvvv;
-				__m64 uvuv;
-				__m64 yuyv;		// Interleaved bytes of luma and chroma
-
-				__m64 mask;		// Mask for zero chroma values
-
-				// Adjust the column for YUV 4:2:2 frame format
-				int chroma_column = column/2;
-
-				// Load eight signed shorts of luma
-				first_pi16  = *((__m64 *)&y_row_ptr[column]);
-				second_pi16 = *((__m64 *)&y_row_ptr[column+4]);
-
-				// Convert to eight unsigned bytes of luma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_LUMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA);
-				yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on luma if required
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(16));
-				yyyy = _mm_adds_pu8(yyyy, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(20));
-#endif
-				// Load eight signed shorts of chroma
-				first_pi16  = *((__m64 *)&u_row_ptr[chroma_column]);
-				second_pi16 = *((__m64 *)&u_row_ptr[chroma_column+4]);
-
-				// Convert to eight unsigned bytes of chroma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_CHROMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA);
-				uuuu = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on chroma if required
-				uuuu = _mm_subs_pu8(uuuu, _mm_set1_pi8(16));
-				uuuu = _mm_adds_pu8(uuuu, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				uuuu = _mm_subs_pu8(uuuu, _mm_set1_pi8(15));
-#endif
-				// Load eight signed shorts of luma
-				first_pi16  = *((__m64 *)&v_row_ptr[chroma_column]);
-				second_pi16 = *((__m64 *)&v_row_ptr[chroma_column+4]);
-
-				// Convert to eight unsigned bytes of chroma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_CHROMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA);
-				vvvv = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on chroma if required
-				vvvv = _mm_subs_pu8(vvvv, _mm_set1_pi8(16));
-				vvvv = _mm_adds_pu8(vvvv, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				vvvv = _mm_subs_pu8(vvvv, _mm_set1_pi8(15));
-#endif
-				// Pack eight bytes of luma with alternating bytes of chroma
-
-				uvuv = _mm_unpacklo_pi8(vvvv, uuuu);	// Interleave first four chroma
-				yuyv = _mm_unpacklo_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the first four yuyv pairs
-
-				yuyv = _mm_unpackhi_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the second four yuyv pairs
-
-				// Interleave eight more luma values with the remaining chroma
-
-				// Load the next eight signed shorts of luma
-				first_pi16  = *((__m64 *)&y_row_ptr[column+8]);
-				second_pi16 = *((__m64 *)&y_row_ptr[column+12]);
-
-				// Convert to eight unsigned bytes of luma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_LUMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA);
-				yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on luma if required
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(16));
-				yyyy = _mm_adds_pu8(yyyy, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(20));
-#endif
-				uvuv = _mm_unpackhi_pi8(vvvv, uuuu);	// Interleave second four chroma
-				yuyv = _mm_unpacklo_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the third four yuyv pairs
-
-				yuyv = _mm_unpackhi_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the fourth four yuyv pairs
-
-				// Done interleaving eight bytes of each chroma channel with sixteen luma
-			}
-
-			//_mm_empty();
-
-			// Should have exited the loop at the post processing column
-			assert(column == post_column);
-#endif
-#if 1
-			// Get the byte pointer to the rest of the row
-			outptr = (PIXEL *)yuvptr;
+			outptr = outrow;
 
 
 			if(precision == 13) // weird mode
@@ -11450,7 +11335,6 @@ void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int outpu
 
 			// Should have exited the loop just after the last column
 			assert(column == width);
-#endif
 #if 1
 			// Check that the output width is valid
 			assert(output_width >= width);

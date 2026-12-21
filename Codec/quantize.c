@@ -805,122 +805,11 @@ void QuantizeBand(IMAGE *wavelet, int band, int divisor)
 }
 #endif
 
-#if _PROCESSOR_DISPATCH
-
-__declspec(cpu_dispatch(Pentium_4,Generic))
-
-void QuantizeRow16s(PIXEL16S *rowptr, int length, int divisor)
-{
-	// Stub routine for processor specific dispatch
-}
-#endif
 
 
-#if _PROCESSOR_GENERIC
-
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Generic))
-#endif
-
-// Quantize a row of 16-bit signed coefficients using inplace computation
-void QuantizeRow16s(PIXEL16S *rowptr, int length, int divisor)
-{
-	short multiplier;
-	int column;
-
-#if (1 && XMMOPT)
-	__m64 *group_ptr = (__m64 *)rowptr;
-	__m64 zero_si64 = _mm_setzero_si64();
-	__m64 round_pi16 = _mm_set1_pi16(1);
-	__m64 quant_pi16;
-	__m64 sign1_pi16;
-	__m64 sign2_pi16;
-	__m64 input1_pi16;
-	__m64 input2_pi16;
-	__m64 output1_pi16;
-	__m64 output2_pi16;
-
-	const int column_step = 4;
-	const int post_column = length - (length % column_step);
-#endif
-
-	if (divisor <= 1) {
-		//_mm_empty();	// Clear the MMX register state
-		return;
-	}
-
-	//START(tk_quant);
-
-	// Change division to multiplication by a fraction
-	multiplier = (uint32_t)(1 << 16) / divisor;
-
-	// Start at the left column
-	column = 0;
-
-#if (1 && XMMOPT)
-
-	quant_pi16 = _mm_set1_pi16(multiplier);
-
-	// Quantize eight signed coefficients in parallel
-	for (; column < post_column; column += column_step)
-	{
-		// Load eight pixels and compute the sign
-		input1_pi16 = *(group_ptr);
-		sign1_pi16 = _mm_cmpgt_pi16(zero_si64, input1_pi16);
-
-		// Compute the absolute value
-		input1_pi16 = _mm_xor_si64(input1_pi16, sign1_pi16);
-		input1_pi16 = _mm_sub_pi16(input1_pi16, sign1_pi16);
-
-		// Multiply by the quantization factor
-		output1_pi16 = _mm_mulhi_pu16(input1_pi16, quant_pi16);
-
-		// Restore the sign
-		output1_pi16 = _mm_xor_si64(output1_pi16, sign1_pi16);
-		output1_pi16 = _mm_sub_pi16(output1_pi16, sign1_pi16);
-
-		// Save the packed results and advance to the next group
-		*(group_ptr++) = output1_pi16;
-	}
-
-	//_mm_empty();	// Clear the MMX register state
-
-	// Check that the loop terminated at the post processing column
-	assert(column == post_column);
-
-#endif
-
-	// Finish the rest of the row
-	for (; column < length; column++)
-	{
-		int value = rowptr[column];
-		LONGWORD result;
-
-		if (value >= 0)
-		{
-			result.longword = value * multiplier;
-			value = (short)result.halfword.upper;
-			rowptr[column] = SATURATE_16S(value);
-		}
-		else {
-			value = (- value);
-			result.longword = value * multiplier;
-			value = -(short)result.halfword.upper;
-			rowptr[column] = SATURATE_16S(value);
-		}
-	}
-
-	//STOP(tk_quant);
-}
-
-#endif
 
 
-#if _PROCESSOR_PENTIUM_4
 
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
 // Quantize a row of 16-bit signed coefficients using inplace computation
 void QuantizeRow16s(PIXEL16S *rowptr, int length, int divisor)
@@ -1000,138 +889,13 @@ void QuantizeRow16s(PIXEL16S *rowptr, int length, int divisor)
 	}
 }
 
-#endif
 
 
-#if _PROCESSOR_DISPATCH
-
-__declspec(cpu_dispatch(Pentium_4,Generic))
-
-void QuantizeRow8s(PIXEL8S *rowptr, int length, int divisor)
-{
-	// Stub routine for processor specific dispatch
-}
-#endif
 
 
-#if _PROCESSOR_GENERIC
-
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Generic))
-#endif
-
-// Quantize a row of 8-bit signed coefficients using inplace computation
-void QuantizeRow8s(PIXEL8S *rowptr, int length, int divisor)
-{
-	short multiplier;
-	int column;
-
-#if (1 && XMMOPT)
-	__m64 *group_ptr = (__m64 *)rowptr;
-	__m64 zero_si64 = _mm_setzero_si64();
-	__m64 round_pi16 = _mm_set1_pi16(1);
-	__m64 quant_pi16;
-	__m64 group_pi8;
-	__m64 sign_pi8;
-	__m64 input1_pi16;
-	__m64 input2_pi16;
-	__m64 result_pi8;
-
-	const int column_step = 8;
-	const int post_column = length - (length % column_step);
-#endif
-
-	if (divisor <= 1) {
-		//_mm_empty();	// Clear the MMX register state
-		return;
-	}
-
-	//START(tk_quant);
-
-	// Change division to multiplication by a fraction
-	multiplier = (uint32_t)(1 << 16) / divisor;
-
-	// Start at the left column
-	column = 0;
-
-#if (1 && XMMOPT)
-
-	quant_pi16 = _mm_set1_pi16(multiplier);
-
-	// Quantize sixteen signed bytes in parallel
-	for (; column < post_column; column += column_step)
-	{
-		// Load sixteen pixels and compute the sign
-		group_pi8 = *(group_ptr);
-		sign_pi8 = _mm_cmpgt_pi8(zero_si64, group_pi8);
-
-		// Compute the absolute value
-		group_pi8 = _mm_xor_si64(group_pi8, sign_pi8);
-		group_pi8 = _mm_sub_pi8(group_pi8, sign_pi8);
-
-		// Unpack the first (lower) eight pixels
-		input1_pi16 = _mm_unpacklo_pi8(group_pi8, zero_si64);
-		input1_pi16 = _mm_add_pi16(input1_pi16, round_pi16);
-
-		// Multiply by the quantization factor
-		input1_pi16 = _mm_mulhi_pu16(input1_pi16, quant_pi16);
-
-		// Unpack the second (upper) eight pixels
-		input2_pi16 = _mm_unpackhi_pi8(group_pi8, zero_si64);
-		input2_pi16 = _mm_add_pi16(input2_pi16, round_pi16);
-
-		// Multiply by the quantization factor
-		input2_pi16 = _mm_mulhi_pu16(input2_pi16, quant_pi16);
-
-		// Pack the results
-		result_pi8 = _mm_packs_pi16(input1_pi16, input2_pi16);
-
-		// Restore the sign
-		result_pi8 = _mm_xor_si64(result_pi8, sign_pi8);
-		result_pi8 = _mm_sub_pi8(result_pi8, sign_pi8);
-
-		// Save the packed results and advance to the next group
-		*(group_ptr++) = result_pi8;
-	}
-
-	//_mm_empty();	// Clear the MMX register state
-
-	// Check that the loop terminated at the post processing column
-	assert(column == post_column);
-
-#endif
-
-	// Finish the rest of the row
-	for (; column < length; column++)
-	{
-		int value = rowptr[column];
-		LONGWORD result;
-
-		if (value >= 0)
-		{
-			result.longword = value * multiplier;
-			value = (short)result.halfword.upper;
-			rowptr[column] = SATURATE_8S(value);
-		}
-		else {
-			value = (- value);
-			result.longword = value * multiplier;
-			value = -(short)result.halfword.upper;
-			rowptr[column] = SATURATE_8S(value);
-		}
-	}
-
-	//STOP(tk_quant);
-}
-
-#endif
 
 
-#if _PROCESSOR_PENTIUM_4
 
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
 // Quantize a row of 8-bit signed coefficients using inplace computation
 void QuantizeRow8s(PIXEL8S *rowptr, int length, int divisor)
@@ -1228,165 +992,13 @@ void QuantizeRow8s(PIXEL8S *rowptr, int length, int divisor)
 	}
 }
 
-#endif
 
 
 
-#if _PROCESSOR_DISPATCH
-
-__declspec(cpu_dispatch(Pentium_4,Generic))
-
-void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
-	int midpoint_prequant)
-{
-	// Stub routine for processor specific dispatch
-}
-#endif
 
 
-#if _PROCESSOR_GENERIC
-
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Generic))
-#endif
 
 
-// Quantize a row of 16-bit signed coefficients without overwriting the input
-void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
-	int midpoint_prequant)
-{
-	short multiplier;
-	int column;
-
-// MMX version
- #if (1 && XMMOPT)
-	__m64 *input_ptr = (__m64 *)input;
-	__m64 *output_ptr = (__m64 *)output;
-	__m64 zero_si64 = _mm_setzero_si64();
-	__m64 quant_pi16;
-	__m64 sign1_pi16;
-	__m64 sign2_pi16;
-	__m64 input1_pi16;
-	__m64 input2_pi16;
-	__m64 output1_pi16;
-	__m64 output2_pi16;
-	__m64 offset_pi16;
-
-	const int column_step = 4;
-	const int post_column = length - (length % column_step);
- #endif
-
-#if MIDPOINT_PREQUANT
-	int prequant_midpoint = 0;// divisor/2;
-	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
-	{
-		prequant_midpoint = divisor / midpoint_prequant;
-
-		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
-		{
-			if(prequant_midpoint)
-				prequant_midpoint--;
-		}
-	}
-#endif
-
-	if (divisor <= 1)
-	{
-		// Clear the MMX register state
-		//_mm_empty();
-
-		// Copy the input to the output without quantization
-		memcpy(output, input, length * sizeof(PIXEL));
-
-		return;
-	}
-
-	//START(tk_quant);
-
-	// Change division to multiplication by a fraction
-	multiplier = (uint32_t)(1 << 16) / divisor;
-
-	// Start at the left end of the row
-	column = 0;
-
- #if (1 && XMMOPT)
-
-	quant_pi16 = _mm_set1_pi16(multiplier);
-
-  #if MIDPOINT_PREQUANT
-	offset_pi16 = _mm_set1_pi16(prequant_midpoint);
-  #endif
-	// Quantize eight signed coefficients in parallel
-	for (; column < post_column; column += column_step)
-	{
-		// Load eight pixels and compute the sign
-		input1_pi16 = *(input_ptr++);
-		sign1_pi16 = _mm_cmpgt_pi16(zero_si64, input1_pi16);
-
-		// Compute the absolute value
-		input1_pi16 = _mm_xor_si64(input1_pi16, sign1_pi16);
-		input1_pi16 = _mm_sub_pi16(input1_pi16, sign1_pi16);
-
-  #if MIDPOINT_PREQUANT
-		// Add the prequant_midpoint for quantization rounding
-		input1_pi16 = _mm_add_pi16(input1_pi16, offset_pi16);
-  #endif
-
-		// Multiply by the quantization factor
-		output1_pi16 = _mm_mulhi_pu16(input1_pi16, quant_pi16);
-
-		// Restore the sign
-		output1_pi16 = _mm_xor_si64(output1_pi16, sign1_pi16);
-		output1_pi16 = _mm_sub_pi16(output1_pi16, sign1_pi16);
-
-		// Save the packed results and advance to the next group
-		*(output_ptr++) = output1_pi16;
-	}
-
-	//_mm_empty();	// Clear the MMX register state
-
-	// Check that the loop terminated at the post processing column
-	assert(column == post_column);
- #endif
-
-	// Finish the rest of the row
-	for (; column < length; column++)
-	{
-		int value = input[column];
-		LONGWORD result;
-
-		if (value >= 0)
-		{
-#if MIDPOINT_PREQUANT
-			result.longword = (value + prequant_midpoint) * multiplier;
-#else
-			result.longword = value * multiplier;
-#endif
-			value = (short)result.halfword.upper;
-			output[column] = SATURATE_16S(value);
-		}
-		else {
-			value = (- value);
-#if MIDPOINT_PREQUANT
-			result.longword = (value + prequant_midpoint) * multiplier;
-#else
-			result.longword = value * multiplier;
-#endif
-			value = -(short)result.halfword.upper;
-			output[column] = SATURATE_16S(value);
-		}
-	}
-
-	//STOP(tk_quant);
-}
-
-#endif
-
-#if _PROCESSOR_PENTIUM_4
-
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
 #if 1
 
@@ -1887,7 +1499,6 @@ void QuantizeRow16sTo16s(PIXEL *input, PIXEL *output, int length, int divisor,
 
 #endif
 
-#endif
 
 
 #if _HIGHPASS_CODED
@@ -2025,194 +1636,11 @@ void QuantizeRow16sToCoded(ENCODER *encoder, BITSTREAM *stream, PIXEL *input, in
 #endif
 
 
-#if _PROCESSOR_DISPATCH
-
-__declspec(cpu_dispatch(Pentium_4,Generic))
-
-void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
-	int midpoint_prequant)
-{
-	// Stub routine for processor specific dispatch
-}
-#endif
 
 
-#if _PROCESSOR_GENERIC
-
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Generic))
-#endif
-
-// Quantize a row of 16-bit signed coefficients and pack to 8 bits
-void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
-	int midpoint_prequant)
-{
-	short multiplier;
-	int column;
-
-#if (1 && XMMOPT)
-	__m64 *input_ptr = (__m64 *)input;
-	__m64 *output_ptr = (__m64 *)output;
-	__m64 zero_si64 = _mm_setzero_si64();
-	//__m64 round_pi16 = _mm_set1_pi16(1);
-	__m64 quant_pi16;
-	__m64 sign1_pi16;
-	__m64 sign2_pi16;
-	__m64 input1_pi16;
-	__m64 input2_pi16;
-	__m64 output1_pi16;
-	__m64 output2_pi16;
-	__m64 offset_pi16;
-
-	const int column_step = 8;
-	const int post_column = length - (length % column_step);
-#endif
-
-#if MIDPOINT_PREQUANT
-	int prequant_midpoint = 0;// divisor/2;
-	if(midpoint_prequant >= 2 && midpoint_prequant < 9)
-	{
-		prequant_midpoint = divisor / midpoint_prequant;
-
-		if(midpoint_prequant == 2) //CFEncode_Premphasis_Original
-		{
-			if(prequant_midpoint)
-				prequant_midpoint--;
-		}
-	}
-#endif
-
-	if (divisor <= 1)
-	{
-		ROI roi = {length, 1};
-
-		//_mm_empty();	// Clear the MMX register state
-
-		// Convert the pixels without quantization
-		Convert16sTo8s(input, 0, output, 0, roi);
-
-		return;
-	}
-
-	//START(tk_quant);
-
-	// Change division to multiplication by a fraction
-	multiplier = (uint32_t)(1 << 16) / divisor;
-
-	// Start at the left column
-	column = 0;
-
-#if (1 && XMMOPT)
-
-	quant_pi16 = _mm_set1_pi16(multiplier);
-
-#if MIDPOINT_PREQUANT
-	offset_pi16 = _mm_set1_pi16(prequant_midpoint);
-#endif
-
-	// Quantize and pack eight signed coefficients per loop iteration
-	for (; column < post_column; column += column_step)
-	{
-		// Load the first four coefficients and compute the sign
-		input1_pi16 = *(input_ptr++);
-
-		// Add the rounding adjustment
-		//input1_pi16 = _mm_add_pi16(input1_pi16, round_pi16);
-
-		// Compute the sign
-		sign1_pi16 = _mm_cmpgt_pi16(zero_si64, input1_pi16);
-
-		// Compute the absolute value
-		input1_pi16 = _mm_xor_si64(input1_pi16, sign1_pi16);
-		input1_pi16 = _mm_sub_pi16(input1_pi16, sign1_pi16);
-
-#if MIDPOINT_PREQUANT
-		// Add the prequant_midpoint for quantization rounding
-		input1_pi16 = _mm_add_pi16(input1_pi16, offset_pi16);
-#endif
-
-		// Multiply by the quantization factor
-		output1_pi16 = _mm_mulhi_pu16(input1_pi16, quant_pi16);
-
-		// Restore the sign
-		output1_pi16 = _mm_xor_si64(output1_pi16, sign1_pi16);
-		output1_pi16 = _mm_sub_pi16(output1_pi16, sign1_pi16);
-
-		// Load the second four coefficients and compute the sign
-		input2_pi16 = *(input_ptr++);
-
-		// Add the rounding adjustment
-		//input2_pi16 = _mm_add_pi16(input2_pi16, round_pi16);
-
-		// Compute the sign
-		sign2_pi16 = _mm_cmpgt_pi16(zero_si64, input2_pi16);
-
-		// Compute the absolute value
-		input2_pi16 = _mm_xor_si64(input2_pi16, sign2_pi16);
-		input2_pi16 = _mm_sub_pi16(input2_pi16, sign2_pi16);
-
-#if MIDPOINT_PREQUANT
-		// Add the prequant_midpoint for quantization rounding
-		input2_pi16 = _mm_add_pi16(input2_pi16, offset_pi16);
-#endif
-
-		// Multiply by the quantization factor
-		output2_pi16 = _mm_mulhi_pu16(input2_pi16, quant_pi16);
-
-		// Restore the sign
-		output2_pi16 = _mm_xor_si64(output2_pi16, sign2_pi16);
-		output2_pi16 = _mm_sub_pi16(output2_pi16, sign2_pi16);
-
-		// Pack the two sets of four output values
-		*(output_ptr++) = _mm_packs_pi16(output1_pi16, output2_pi16);
-	}
-
-	//_mm_empty();	// Clear the MMX register state
-
-	// Check that the loop terminated at the post processing column
-	assert(column == post_column);
-
-#endif
-
-	// Finish the rest of the row
-	for (; column < length; column++)
-	{
-		int value = input[column];
-		LONGWORD result;
-
-		if (value >= 0)
-		{
-#if MIDPOINT_PREQUANT
-			result.longword = (value + prequant_midpoint) * multiplier;
-#else
-			result.longword = value * multiplier;
-#endif
-			value = (short)result.halfword.upper;
-			output[column] = SATURATE_8S(value);
-		}
-		else {
-			value = (- value);
-#if MIDPOINT_PREQUANT
-			result.longword = (value + prequant_midpoint) * multiplier;
-#else
-			result.longword = value * multiplier;
-#endif
-			value = -(short)result.halfword.upper;
-			output[column] = SATURATE_8S(value);
-		}
-	}
-
-	//STOP(tk_quant);
-}
-
-#endif
 
 
-#if _PROCESSOR_PENTIUM_4
 
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
 // Quantize a row of 16-bit signed coefficients and pack to 8 bits
 void QuantizeRow16sTo8s(PIXEL16S *input, PIXEL8S *output, int length, int divisor,
@@ -2372,7 +1800,6 @@ finish:
 	return;
 }
 
-#endif
 
 #if 1
 
@@ -2382,159 +1809,10 @@ finish:
 // This version computes the midpoint of the quantization interval
 
 
-#if _PROCESSOR_DISPATCH
-
-__declspec(cpu_dispatch(Pentium_4,Generic))
-
-void DequantizeBandRow(PIXEL8S *input, int width, int quantization, PIXEL *output)
-{
-	// Stub routine for processor specific dispatch
-}
-#endif
 
 
-#if _PROCESSOR_GENERIC
 
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Generic))
-#endif
 
-void DequantizeBandRow(PIXEL8S *input, int width, int quantization, PIXEL *output)
-{
-	// Start at the left column
-	int column = 0;
-
-	// Compute the offset within the quantization interval
-#if !MIDPOINT_PREQUANT
-	const int midpoint = (1 * quantization) / 2;
-#else
-	const int midpoint = 0;
-#endif
-
-#if (1 && XMMOPT)
-
-	const int column_step = 8;
-	const int post_column = width - (width % column_step);
-
-	__m64 *input_ptr = (__m64 *)input;
-	__m64 *output_ptr = (__m64 *)output;
-	__m64 quant_pi16 = _mm_set1_pi16(quantization);
-	__m64 input1_pi8;
-	__m64 input2_pi8;
-	__m64 input1_pi16;
-	__m64 input2_pi16;
-	__m64 output_pi16;
-	__m64 sign_pi8;
-	__m64 sign1_pi16;
-	__m64 sign2_pi16;
-	__m64 offset_pi16;
-	__m64 zero_si64 = _mm_setzero_si64();
-
-	// Preload the first eight input coefficients
-	input1_pi8 = *(input_ptr++);
-	//input1_pi8 = _mm_set_pi8(0, 1, 2, 3, 4, -1, -2, -3);
-
-	// Compute the sign of the coefficients
-	sign_pi8 = _mm_cmpgt_pi8(zero_si64, input1_pi8);
-
-	// Compute the absolute value of the coefficients
-	input1_pi8 = _mm_xor_si64(input1_pi8, sign_pi8);
-	input1_pi8 = _mm_subs_pi8(input1_pi8, sign_pi8);
-
-	// Unpack the first four coefficients and the sign
-	input1_pi16 = _mm_unpacklo_pi8(input1_pi8, zero_si64);
-	sign1_pi16 = _mm_unpacklo_pi8(sign_pi8, sign_pi8);
-
-	// Dequantize eight coefficients per loop iteration
-	for (; column < post_column; column += column_step)
-	{
-		// Load the next eight input coefficients
-		input2_pi8 = *(input_ptr++);
-
-		// Unpack the second four coefficients and the sign
-		input2_pi16 = _mm_unpackhi_pi8(input1_pi8, zero_si64);
-		sign2_pi16 = _mm_unpackhi_pi8(sign_pi8, sign_pi8);
-
-		// Dequantize the first four coefficients
-		output_pi16 = _mm_mullo_pi16(input1_pi16, quant_pi16);
-
-#if !MIDPOINT_PREQUANT
-		// Shift the nonzero results to the midpoint of the quantization interval
-		offset_pi16 = _mm_set1_pi16(midpoint);
-		offset_pi16 = _mm_andnot_si64(_mm_cmpeq_pi16(output_pi16, zero_si64), offset_pi16);
-		output_pi16 = _mm_add_pi16(output_pi16, offset_pi16);
-#endif
-
-		// Restore the sign
-		output_pi16 = _mm_xor_si64(output_pi16, sign1_pi16);
-		output_pi16 = _mm_sub_pi16(output_pi16, sign1_pi16);
-
-		// Store the dequantized coefficients
-		*(output_ptr++) = output_pi16;
-
-		// Dequantize the second four coefficients
-		output_pi16 = _mm_mullo_pi16(input2_pi16, quant_pi16);
-
-		// Shift the nonzero results to the midpoint of the quantization interval
-//		offset_pi16 = _mm_set1_pi16(midpoint);
-//		offset_pi16 = _mm_andnot_si64(_mm_cmpeq_pi16(output_pi16, zero_si64), offset_pi16);
-//		output_pi16 = _mm_add_pi16(output_pi16, offset_pi16);
-
-		// Restore the sign
-		output_pi16 = _mm_xor_si64(output_pi16, sign2_pi16);
-		output_pi16 = _mm_sub_pi16(output_pi16, sign2_pi16);
-
-		// Store the dequantized coefficients
-		*(output_ptr++) = output_pi16;
-
-		// Use the next eight input coefficients for the next loop iteration
-		input1_pi8 = input2_pi8;
-
-		// Compute the sign of the coefficients
-		sign_pi8 = _mm_cmpgt_pi8(zero_si64, input1_pi8);
-
-		// Compute the absolute value of the coefficients
-		input1_pi8 = _mm_xor_si64(input1_pi8, sign_pi8);
-		input1_pi8 = _mm_subs_pi8(input1_pi8, sign_pi8);
-
-		// Unpack the first four coefficients
-		input1_pi16 = _mm_unpacklo_pi8(input1_pi8, zero_si64);
-		sign1_pi16 = _mm_unpacklo_pi8(sign_pi8, sign_pi8);
-	}
-
-	//_mm_empty();	// Clear the mmx register state
-
-	// Check that the loop terminated at the post processing column
-	assert(column == post_column);
-
-#endif
-
-	// Undo quantization for the rest of the row
-	for (; column < width; column++) {
-		int value = input[column];
-
-		// Dequantize the absolute value
-		if (value >= 0) {
-			value *= quantization;
-		}
-		else {
-			value = (- value);
-			value *= quantization;
-			value = (- value);
-		}
-
-		// Store the dequantized coefficient
-		output[column] = value;
-	}
-}
-
-#endif
-
-#if _PROCESSOR_PENTIUM_4
-
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
 void DequantizeBandRow(PIXEL8S *input, int width, int quantization, PIXEL *output)
 {
@@ -2861,7 +2139,6 @@ void DequantizeBandRow16s(PIXEL *input, int width, int quantization, PIXEL *outp
 	}
 }
 
-#endif
 
 #endif
 
