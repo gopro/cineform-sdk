@@ -20,15 +20,17 @@
 */
 #include <stdint.h>
 #include <stdbool.h>
+#include "config.h"
+#if _XMMOPT
 #include <emmintrin.h>		// SSE2 intrinsics
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "config.h"
 #include "RGB2YUV.h"
 
 #define BITSUSED	13
-#define SSE2		1
+#define SSE2		(1 && _XMMOPT)
 
 /*
 const int tweak_CG709[9] = {3,8,3,-3,0,1,1,-3,0};
@@ -280,13 +282,13 @@ void ChunkyRGB8toChunkyRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, 
 	int x=0;
 	int width16 = (width*3) & 0xfff0;
 	//unsigned char *bptr = in_rgb8;
+#if (SSE2 && 1)
 	__m128i rgb8;
 	__m128i rgb16A;
 	__m128i rgb16B;
 	__m128i zero_si128 = _mm_setzero_si128();
 	bool unaligned = (((uintptr_t)out_rgb16) & 0x0F) || (((uintptr_t)in_rgb8) & 0x0F);
 
-#if (SSE2 && 1)
 	if (unaligned)
 	{
 		for(;x<width16; x+=16)
@@ -1270,6 +1272,7 @@ void UpShift16(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
 	int x=0,width8 = pixels & 0xfff8;
 	unsigned short *out_rgb16 = (unsigned short *)in_rgb16;
 	short *signed_in_rgb16 = (short *)in_rgb16;
+#if SSE2
 	__m128i *ptr128 = (__m128i *)in_rgb16;
 
 	if(!saturate)
@@ -1293,6 +1296,18 @@ void UpShift16(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
 			}
 		}
 	}
+#else
+	(void)unaligned;
+	(void)width8;
+	if(!saturate)
+	{
+		for(;x<pixels; x++)
+		{
+			out_rgb16[x] = (unsigned short)(in_rgb16[x] << upshift);
+		}
+		return;
+	}
+#endif
 
 	for(;x<pixels; x++)
 	{		

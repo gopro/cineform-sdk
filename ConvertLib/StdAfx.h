@@ -35,7 +35,6 @@
 #include <memory.h>
 #include <limits.h>
 
-#include <emmintrin.h>		// SSE2 intrinsics
 
 //#include <string.h>
 //#include <assert.h>

@@ -32,7 +32,9 @@
 
 #include <assert.h>
 #include <limits.h>
+#if _XMMOPT
 #include <emmintrin.h>		// SSE2 intrinsics
+#endif
 #include <memory.h>
 
 #include "convert.h"
@@ -3978,12 +3980,12 @@ void ConvertV210RowToPlanar16s(uint8_t *input, int length, PIXEL *y_output, PIXE
 	// Start processing at the leftmost column
 	int column = 0;
 
+#if (1 && XMMOPT)
 	__m128i *input_ptr = (__m128i *)input;
 	__m128i *y_output_ptr = (__m128i *)y_output;
 	__m128i *u_output_ptr = (__m128i *)v_output;
 	__m128i *v_output_ptr = (__m128i *)u_output;
 
-#if (1 && XMMOPT)
 
 	int column_step = 48;
 	int post_column = length - (length % column_step);
@@ -4501,10 +4503,17 @@ void ConvertV210RowToPlanar16s(uint8_t *input, int length, PIXEL *y_output, PIXE
 	// Must have an even number of pixels
 	assert((length % 2) == 0);
 
+#if (1 && XMMOPT)
 	yuv_ptr = (uint32_t *)input_ptr;
 	y_ptr = (PIXEL *)y_output_ptr;
 	u_ptr = (PIXEL *)u_output_ptr;
 	v_ptr = (PIXEL *)v_output_ptr;
+#else
+	yuv_ptr = (uint32_t *)input;
+	y_ptr = (PIXEL *)y_output;
+	u_ptr = (PIXEL *)v_output;
+	v_ptr = (PIXEL *)u_output;
+#endif
 	{
 
 		uint32_t yuv;
@@ -12046,10 +12055,12 @@ void ConvertRow16uToDitheredRGB(DECODER *decoder, uint8_t *planar_output[], int 
 void ConvertCGRGBtoVSRGB(PIXEL *sptr, int width, int whitebitdepth, int flags)
 {
 	int i=0;
+#if (1 && XMMOPT)
 	__m128i *src_ptr = (__m128i *)sptr;
 	__m128i blk16,mult16,inp16;
 	int endcol = width*3;
 	endcol -= (endcol % 8);
+#endif
 
 	if(flags & ACTIVEMETADATA_COLORFORMATDONE) //YUV ouptut does need cgRGB to vsRGB processing
 		return;
@@ -12058,6 +12069,7 @@ void ConvertCGRGBtoVSRGB(PIXEL *sptr, int width, int whitebitdepth, int flags)
 	{
 		PIXEL16U *usptr = (PIXEL16U *)sptr;		
 		uint32_t black = (1<<16)>>4;
+#if (1 && XMMOPT)
 		uint32_t mult = 65535 * 219 / 255;
 
 		mult16 = _mm_set1_epi16(mult);
@@ -12072,6 +12084,7 @@ void ConvertCGRGBtoVSRGB(PIXEL *sptr, int width, int whitebitdepth, int flags)
 		}
 
 		usptr = (PIXEL16U *)src_ptr;
+#endif
 		for(;i<width*3;i++)
 		{
 			int val = *usptr;
@@ -12084,6 +12097,7 @@ void ConvertCGRGBtoVSRGB(PIXEL *sptr, int width, int whitebitdepth, int flags)
 	else
 	{
 		uint32_t black = (1<<whitebitdepth)>>4;	
+#if (1 && XMMOPT)
 		uint32_t mult = 32767 * 219 / 255;
 
 		mult16 = _mm_set1_epi16(mult);
@@ -12099,6 +12113,7 @@ void ConvertCGRGBtoVSRGB(PIXEL *sptr, int width, int whitebitdepth, int flags)
 		}
 
 		sptr = (PIXEL *)src_ptr;
+#endif
 		for(;i<width*3;i++)
 		{
 			int val = *sptr;
@@ -14257,6 +14272,7 @@ void ConvertPlanarYUVToYR16(PIXEL *planar_output[], int planar_pitch[], ROI roi,
 		{
 			int Uoffset = width+(width>>1);
 			int Voffset = width;
+#if (1 && XMMOPT)
 			__m128i yy;
 			__m128i limiter = _mm_set1_epi16(0x7fff - (1<<(16-upshift))-1);
 			int sse2width = (width / 16) * 16;
@@ -14288,6 +14304,9 @@ void ConvertPlanarYUVToYR16(PIXEL *planar_output[], int planar_pitch[], ROI roi,
 			}
 
 			column = sse2width;
+#else
+			column = 0;
+#endif
 			// Process the rest of the column
 			for (; column < width; column+=2)
 			{
@@ -17534,6 +17553,7 @@ void ConvertRGB2YUV(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 		PIXEL *gptr = glineptr,*rptr = rlineptr,*bptr = blineptr;
 		uint8_t *outputline = &output[0];
 
+#if (1 && XMMOPT)
 		__m128i rounding1_pi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_pi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -17561,6 +17581,7 @@ void ConvertRGB2YUV(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 			rounding1_pi16 = _mm_adds_epi16(rounding1_pi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_pi16 = _mm_adds_epi16(rounding2_pi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 
 	// Advance to the next row of coefficients in each channel
@@ -18031,6 +18052,7 @@ void ConvertRGB2UYVY(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 		PIXEL *gptr = glineptr,*rptr = rlineptr,*bptr = blineptr;
 		uint8_t *outputline = &output[0];
 
+#if (1 && XMMOPT)
 		__m128i rounding1_pi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_pi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -18058,6 +18080,7 @@ void ConvertRGB2UYVY(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 			rounding1_pi16 = _mm_adds_epi16(rounding1_pi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_pi16 = _mm_adds_epi16(rounding2_pi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 
 	// Advance to the next row of coefficients in each channel
@@ -18435,6 +18458,7 @@ void ConvertRGBA48toRGB32(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, PIX
 		uint8_t *outputline = &output[0];
 		unsigned char *outbyteptr;
 
+#if (1 && XMMOPT)
 		__m128i rounding1_pi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_pi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -18462,6 +18486,7 @@ void ConvertRGBA48toRGB32(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr, PIX
 			rounding1_pi16 = _mm_adds_epi16(rounding1_pi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_pi16 = _mm_adds_epi16(rounding2_pi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 
 	// Advance to the next row of coefficients in each channel
@@ -18704,6 +18729,7 @@ void ConvertRGB48toRGB24(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 		uint8_t *outputline = &output[0];
 		unsigned char *outbyteptr;
 
+#if (1 && XMMOPT)
 		__m128i rounding1_pi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_pi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -18731,6 +18757,7 @@ void ConvertRGB48toRGB24(PIXEL *rlineptr, PIXEL *glineptr, PIXEL *blineptr,
 			rounding1_pi16 = _mm_adds_epi16(rounding1_pi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_pi16 = _mm_adds_epi16(rounding2_pi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 
 	// Advance to the next row of coefficients in each channel
@@ -19491,6 +19518,7 @@ void ConvertYUV16ToCbYCrY_8bit(DECODER *decoder,
 	//		use some dithering to create 8-bit 422 YUV values
 	// If colorformat is not done, we have RGB data.  This needs to be converted to YUV first
 
+#if (1 && XMMOPT)
 	__m128i yyyyyyyy;
 	__m128i uuuuuuuu;
 	__m128i vvvvvvvv;
@@ -19498,9 +19526,11 @@ void ConvertYUV16ToCbYCrY_8bit(DECODER *decoder,
 	__m128i ditheryy;
 	__m128i ditheruu;
 	__m128i dithervv;
+#endif
 
 	for(row=linenum; row<linenum+height; row++)
 	{
+#if (1 && XMMOPT)
 		// set up dithering based on the line number
 		if(row & 1)
 		{
@@ -19609,6 +19639,54 @@ void ConvertYUV16ToCbYCrY_8bit(DECODER *decoder,
 			output_row_ptr[2 * column + 14] = _mm_extract_epi16(vvvvvvvv, 7);
 			output_row_ptr[2 * column + 15] = _mm_extract_epi16(yyyyyyyy, 7);
 		}
+#else
+		{
+			static const int16_t dy_odd[8]  = {  9,  7, 11,  5, 13,  3, 15,  1 };
+			static const int16_t du_odd[8]  = { 18, 14, 22, 10, 26,  6, 30,  2 };
+			static const int16_t dv_odd[8]  = {  2, 30,  6, 26, 10, 22, 14, 18 };
+			const int16_t *dy = (row & 1) ? dy_odd : dv_odd;
+			const int16_t *du = (row & 1) ? du_odd : dv_odd;
+			const int16_t *dv = (row & 1) ? dv_odd : du_odd;
+			static const int16_t dy_even[8] = {  1, 15,  3, 13,  5, 11,  7,  9 };
+			if (!(row & 1)) dy = dy_even;
+			for (column = 0; column < width; column += 8)
+			{
+				int16_t y[8], u[8], v[8];
+				int k;
+				if (planar)
+				{
+					for (k = 0; k < 8; k++)
+					{
+						y[k] = (int16_t)((input_row_ptr[k] >> 4) >> 1);
+						u[k] = (int16_t)((input_row_ptr[width + k] >> 4) >> 1);
+						v[k] = (int16_t)((input_row_ptr[width * 2 + k] >> 4) >> 1);
+					}
+					input_row_ptr += 8;
+				}
+				else
+				{
+					for (k = 0; k < 8; k++)
+					{
+						y[k] = (int16_t)((input_row_ptr[k * 3 + 0] >> 4) >> 1);
+						u[k] = (int16_t)((input_row_ptr[k * 3 + 1] >> 4) >> 1);
+						v[k] = (int16_t)((input_row_ptr[k * 3 + 2] >> 4) >> 1);
+					}
+					input_row_ptr += 24;
+				}
+				for (k = 0; k < 8; k += 2)
+				{
+					int16_t y0 = (int16_t)((y[k] + dy[k]) >> 3);
+					int16_t y1 = (int16_t)((y[k + 1] + dy[k + 1]) >> 3);
+					int16_t uu = (int16_t)((u[k] + u[k + 1] + du[k + 1]) >> 4);
+					int16_t vv = (int16_t)((v[k] + v[k + 1] + dv[k + 1]) >> 4);
+					output_row_ptr[2 * column + 2 * k + 0] = (PIXEL8U)uu;
+					output_row_ptr[2 * column + 2 * k + 1] = (PIXEL8U)y0;
+					output_row_ptr[2 * column + 2 * k + 2] = (PIXEL8U)vv;
+					output_row_ptr[2 * column + 2 * k + 3] = (PIXEL8U)y1;
+				}
+			}
+		}
+#endif
 
 		if(planar)
 		{

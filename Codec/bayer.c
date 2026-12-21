@@ -43,6 +43,49 @@
 #define countof(a)	((int)(sizeof(a)/sizeof(a[0])))
 #endif
 
+#if !XMMOPT
+static __inline int16_t cfhd_bayer_adds_epi16(int16_t a, int16_t b)
+{
+	int s = (int)a + (int)b;
+	if (s > 32767) s = 32767;
+	if (s < -32768) s = -32768;
+	return (int16_t)s;
+}
+static __inline uint16_t cfhd_bayer_adds_epu16(uint16_t a, uint16_t b)
+{
+	unsigned s = (unsigned)a + (unsigned)b;
+	return (uint16_t)(s > 0xffffu ? 0xffffu : s);
+}
+static __inline uint16_t cfhd_bayer_subs_epu16(uint16_t a, uint16_t b)
+{
+	return (uint16_t)(a > b ? (a - b) : 0);
+}
+static __inline int16_t cfhd_bayer_mulhi_epi16(int16_t a, int16_t b)
+{
+	return (int16_t)(((int32_t)a * (int32_t)b) >> 16);
+}
+static __inline int16_t cfhd_bayer_clamp_epi16(int16_t v, int16_t limit)
+{
+	return (int16_t)cfhd_bayer_subs_epu16((uint16_t)cfhd_bayer_adds_epi16(v, limit), (uint16_t)limit);
+}
+static __inline uint8_t cfhd_bayer_packus_epi16(int16_t a)
+{
+	if (a < 0) return 0;
+	if (a > 255) return 255;
+	return (uint8_t)a;
+}
+static __inline uint8_t cfhd_bayer_subs_epu8(uint8_t a, uint8_t b)
+{
+	return (uint8_t)(a > b ? (a - b) : 0);
+}
+static __inline int16_t cfhd_bayer_packs_epi32(int32_t a)
+{
+	if (a > 32767) return 32767;
+	if (a < -32768) return -32768;
+	return (int16_t)a;
+}
+#endif
+
 #ifndef neg
 #define neg(x)		(-(x))
 #endif
@@ -1475,11 +1518,13 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 						else	*/
 						if(decoder->frame.white_point == whitepoint)
 						{
+#if (1 && XMMOPT)
 							for(; x<totalpixel8; x+=8)
 							{
 								__m128i rgbrgbrg = _mm_loadu_si128((__m128i *)signed_sptr); signed_sptr+=8;
 								_mm_storeu_si128((__m128i *)outA16, rgbrgbrg); outA16+=8;
 							}
+#endif
 
 							for(; x<totalpixel; x++)
 							{
@@ -1489,12 +1534,14 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 						else
 						{
 							int shift = whitepoint - decoder->frame.white_point;
+#if (1 && XMMOPT)
 							for(; x<totalpixel8; x+=8)
 							{
 								__m128i rgbrgbrg = _mm_loadu_si128((__m128i *)sptr); sptr+=8;
 								rgbrgbrg = _mm_srli_epi16(rgbrgbrg, shift);
 								_mm_storeu_si128((__m128i *)outA16, rgbrgbrg); outA16+=8;
 							}
+#endif
 
 							for(; x<totalpixel; x++)
 							{
@@ -1518,7 +1565,7 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 					x=0;
 					if(flags & ACTIVEMETADATA_SRC_8PIXEL_PLANAR)
 					{
-#if 1
+#if (1 && XMMOPT)
 						int width8 = (width>>3)*8;
 						for(x=0; x<width8*3; x+=8*3)
 						{
@@ -1589,12 +1636,14 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 					}
 					else
 					{
+#if (1 && XMMOPT)
 						for(; x<totalpixel8; x+=8)
 						{
 							__m128i rgbrgbrg = _mm_loadu_si128((__m128i *)sptr); sptr+=8;
 							rgbrgbrg = _mm_srli_epi16(rgbrgbrg, dnshiftto13bit);
 							_mm_storeu_si128((__m128i *)outA16, rgbrgbrg); outA16+=8;
 						}
+#endif
 
 						for(; x<totalpixel; x++)
 						{
@@ -1651,12 +1700,15 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 				unsigned short *outA16;
 				for(lines=0; lines<height; lines++)
 				{
+#if (1 && XMMOPT)
 					__m128i overflowprotectRGB_epi16 = _mm_set1_epi16(0x7fff-((1<<(15-(upshiftto16bit-1)))-1));
+#endif
 
 					outA8 = output;
 					outA16 = (unsigned short *)outA8;
 
 					x=0;
+#if (1 && XMMOPT)
 					for(; x<totalpixel8; x+=8)
 					{
 						__m128i rgbrgbrg = _mm_loadu_si128((__m128i *)sptr); sptr+=8;
@@ -1668,6 +1720,7 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 						rgbrgbrg = _mm_slli_epi16(rgbrgbrg, upshiftto16bit);		// 0 to 65535
 						_mm_storeu_si128((__m128i *)outA16, rgbrgbrg); outA16+=8;
 					}
+#endif
 
 					for(; x<totalpixel; x++)
 					{
@@ -1689,12 +1742,14 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 					outA16 = (unsigned short *)outA8;
 
 					x=0;
+#if (1 && XMMOPT)
 					for(; x<totalpixel8; x+=8)
 					{
 						__m128i rgbrgbrg = _mm_loadu_si128((__m128i *)sptr); sptr+=8;
 						rgbrgbrg = _mm_slli_epi16(rgbrgbrg, upshiftto16bit);
 						_mm_storeu_si128((__m128i *)outA16, rgbrgbrg); outA16+=8;
 					}
+#endif
 
 					for(; x<totalpixel; x++)
 					{
@@ -1712,11 +1767,13 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 								x=0;
 								if(decoder->frame.white_point == whitepoint)
 								{
+#if (1 && XMMOPT)
 									for(; x<totalpixel8; x+=8)
 									{
 										__m128i rgbrgbrg = _mm_loadu_si128((__m128i *)signed_sptr); signed_sptr+=8;
 										_mm_storeu_si128((__m128i *)outA16, rgbrgbrg); outA16+=8;
 									}
+#endif
 
 									for(; x<totalpixel; x++)
 									{
@@ -1726,12 +1783,14 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 								else
 								{
 									int shift = whitepoint - decoder->frame.white_point;
+#if (1 && XMMOPT)
 									for(; x<totalpixel8; x+=8)
 									{
 										__m128i rgbrgbrg = _mm_loadu_si128((__m128i *)sptr); sptr+=8;
 										rgbrgbrg = _mm_srli_epi16(rgbrgbrg, shift);
 										_mm_storeu_si128((__m128i *)outA16, rgbrgbrg); outA16+=8;
 									}
+#endif
 
 									for(; x<totalpixel; x++)
 									{
@@ -1750,12 +1809,15 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 							unsigned short *outA16;
 							for(lines=0; lines<height; lines++)
 							{
+#if (1 && XMMOPT)
 								__m128i overflowprotectRGB_epi16 = _mm_set1_epi16(0x7fff-((1<<(15-(upshiftto16bit-1)))-1));
+#endif
 
 								outA8 = output;
 								outA16 = (unsigned short *)outA8;
 
 								x=0;
+#if (1 && XMMOPT)
 								for(; x<totalpixel8; x+=8)
 								{
 									__m128i rgbrgbrg = _mm_loadu_si128((__m128i *)sptr); sptr+=8;
@@ -1767,6 +1829,7 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 									rgbrgbrg = _mm_slli_epi16(rgbrgbrg, upshiftto16bit);		// 0 to 65535
 									_mm_storeu_si128((__m128i *)outA16, rgbrgbrg); outA16+=8;
 								}
+#endif
 
 								for(; x<totalpixel; x++)
 								{
@@ -1788,12 +1851,14 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 								outA16 = (unsigned short *)outA8;
 
 								x=0;
+#if (1 && XMMOPT)
 								for(; x<totalpixel8; x+=8)
 								{
 									__m128i rgbrgbrg = _mm_loadu_si128((__m128i *)sptr); sptr+=8;
 									rgbrgbrg = _mm_slli_epi16(rgbrgbrg, upshiftto16bit);
 									_mm_storeu_si128((__m128i *)outA16, rgbrgbrg); outA16+=8;
 								}
+#endif
 
 								for(; x<totalpixel; x++)
 								{
@@ -2285,11 +2350,18 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 
 						for(lines=0; lines<height; lines++)
 						{
+#if (1 && XMMOPT)
 							__m128i *srcU = (__m128i *)&sptr[width];
 							__m128i *srcV = (__m128i *)&sptr[width*2];
 							__m128i *dstV = (__m128i *)&sptr[width];
 							__m128i *dstU = (__m128i *)&sptr[width*2];
 							const __m128i mask_epi32 = _mm_set1_epi32(0xffff);
+#else
+							unsigned short *srcU = &sptr[width];
+							unsigned short *srcV = &sptr[width*2];
+							unsigned short *dstV = &sptr[width];
+							unsigned short *dstU = &sptr[width*2];
+#endif
 
 							plane_array[0] = (PIXEL *)&sptr[0];
 							plane_array[1] = (PIXEL *)&sptr[width];
@@ -2303,6 +2375,7 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 							newroi.height = 1;
 
 							// 4:4:4 to 4:2:2 // U = (U1+2.U2+U3)/4 (correct centre weighting)
+#if (1 && XMMOPT)
 							for(x=0;x<colwidth;x+=16)
 							{
 								__m128i u1_output_epi16;
@@ -2374,6 +2447,32 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 								_mm_store_si128(dstU++, u1_output_epi16);
 								_mm_store_si128(dstV++, v1_output_epi16);
 							}
+#else
+							for(x=0;x<colwidth;x+=16)
+							{
+								uint16_t u_in[16], v_in[16], u_out[8], v_out[8];
+								int k;
+								for(k=0;k<16;k++) { u_in[k] = srcU[k]; v_in[k] = srcV[k]; }
+								srcU += 16; srcV += 16;
+								if(x == 0) { lastU0 = u_in[0]; lastV0 = v_in[0]; }
+								for(k=0;k<8;k++)
+								{
+									int idx = k * 2;
+									uint16_t ul = (idx == 0) ? (uint16_t)lastU0 : u_in[idx - 1];
+									uint16_t ur = (idx == 7 || idx == 15) ? 0 : u_in[idx + 1];
+									uint16_t uc = u_in[idx];
+									u_out[k] = (uint16_t)(cfhd_bayer_adds_epu16(cfhd_bayer_adds_epu16(cfhd_bayer_adds_epu16(uc, uc), ul), ur) >> 2);
+									uint16_t vl = (idx == 0) ? (uint16_t)lastV0 : v_in[idx - 1];
+									uint16_t vr = (idx == 7 || idx == 15) ? 0 : v_in[idx + 1];
+									uint16_t vc = v_in[idx];
+									v_out[k] = (uint16_t)(cfhd_bayer_adds_epu16(cfhd_bayer_adds_epu16(cfhd_bayer_adds_epu16(vc, vc), vl), vr) >> 2);
+								}
+								lastU0 = u_in[15];
+								lastV0 = v_in[15];
+								for(k=0;k<8;k++) { dstU[k] = u_out[k]; dstV[k] = v_out[k]; }
+								dstU += 8; dstV += 8;
+							}
+#endif
 
 
 							//TODO support YU64 as well, so we could YU64 this way
@@ -2392,6 +2491,7 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 				}
 				else //RGB to YUV required
 				{
+#if (1 && XMMOPT)
 					//int lines,y, y2, u, v, r, g, b, r2, g2, b2;
 					__m128i rrrrrrrr = _mm_set1_epi16(0);
 					__m128i gggggggg = _mm_set1_epi16(0);
@@ -3012,6 +3112,199 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 
 						output += pitch;
 					}
+#else
+					const int16_t overflowprotectYUV = (int16_t)(0x7fff - 0x3ff);
+					const int16_t overflowprotectRGB = (int16_t)(0x7fff - 0x1fff);
+					unsigned short *sptrR = sptr;
+					unsigned short *sptrG = sptr + width;
+					unsigned short *sptrB = sptr + width * 2;
+					for(lines=0; lines<height; lines++)
+					{
+						int lastU0 = 0, lastV0 = 0;
+						PIXEL16U *output16U = (PIXEL16U *)output;
+						uint32_t *v210_output_ptr = (uint32_t *)output;
+						unsigned short *ptrYUYV = output16U;
+						unsigned short *ptrY = output16U;
+						unsigned short *ptrV = &output16U[width];
+						unsigned short *ptrU = &output16U[width*3/2];
+						unsigned short Y[32], U[16], V[16];
+						int width16 = (width >> 4) << 4;
+						if(cg2vs)
+						{
+							ConvertCGRGBtoVSRGB((PIXEL *)sptr, width, whitepoint, flags);
+						}
+						for(x=0; x<width16; x+=16)
+						{
+							int16_t yy[16], uu[16], vv[16];
+							uint16_t u8[8], v8[8];
+							int k;
+							for(k=0; k<16; k++)
+							{
+								int16_t r, g, b;
+								if(flags & ACTIVEMETADATA_SRC_8PIXEL_PLANAR)
+								{
+									int off = (k & 7);
+									r = (int16_t)sptr[off];
+									g = (int16_t)sptr[off + 8];
+									b = (int16_t)sptr[off + 16];
+									if(off == 7) sptr += 24;
+								}
+								else if(flags & ACTIVEMETADATA_PLANAR)
+								{
+									r = (int16_t)(*sptrR++);
+									g = (int16_t)(*sptrG++);
+									b = (int16_t)(*sptrB++);
+								}
+								else
+								{
+									r = (int16_t)sptr[0];
+									g = (int16_t)sptr[1];
+									b = (int16_t)sptr[2];
+									sptr += 3;
+								}
+								if(dnshiftto13bit < 0)
+								{
+									r = (int16_t)((uint16_t)r << (-dnshiftto13bit));
+									g = (int16_t)((uint16_t)g << (-dnshiftto13bit));
+									b = (int16_t)((uint16_t)b << (-dnshiftto13bit));
+								}
+								else if(whitepoint == 16)
+								{
+									r = (int16_t)((uint16_t)r >> dnshiftto13bit);
+									g = (int16_t)((uint16_t)g >> dnshiftto13bit);
+									b = (int16_t)((uint16_t)b >> dnshiftto13bit);
+								}
+								else
+								{
+									r = (int16_t)(r >> dnshiftto13bit);
+									g = (int16_t)(g >> dnshiftto13bit);
+									b = (int16_t)(b >> dnshiftto13bit);
+								}
+								if(saturate)
+								{
+									r = cfhd_bayer_clamp_epi16(r, overflowprotectRGB);
+									g = cfhd_bayer_clamp_epi16(g, overflowprotectRGB);
+									b = cfhd_bayer_clamp_epi16(b, overflowprotectRGB);
+								}
+								int16_t yv = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r, (int16_t)y_rmult), cfhd_bayer_mulhi_epi16(g, (int16_t)y_gmult)), cfhd_bayer_mulhi_epi16(b, (int16_t)y_bmult));
+								yy[k] = cfhd_bayer_adds_epi16((int16_t)(yv >> 2), (int16_t)(yoffset * 4));
+								int16_t uv = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r, (int16_t)u_rmult), cfhd_bayer_mulhi_epi16(g, (int16_t)u_gmult)), cfhd_bayer_mulhi_epi16(b, (int16_t)u_bmult));
+								uu[k] = cfhd_bayer_adds_epi16((int16_t)(uv >> 2), 512);
+								int16_t vv_ = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r, (int16_t)v_rmult), cfhd_bayer_mulhi_epi16(g, (int16_t)v_gmult)), cfhd_bayer_mulhi_epi16(b, (int16_t)v_bmult));
+								vv[k] = cfhd_bayer_adds_epi16((int16_t)(vv_ >> 2), 512);
+							}
+							if(x == 0) { lastU0 = (uint16_t)uu[0]; lastV0 = (uint16_t)vv[0]; }
+							for(k=0; k<8; k++)
+							{
+								int idx = k * 2;
+								uint16_t ul = (idx == 0) ? (uint16_t)lastU0 : (uint16_t)uu[idx - 1];
+								uint16_t ur = (idx == 7 || idx == 15) ? 0 : (uint16_t)uu[idx + 1];
+								uint16_t uc = (uint16_t)uu[idx];
+								int16_t uavg = (int16_t)(cfhd_bayer_adds_epu16(cfhd_bayer_adds_epu16(cfhd_bayer_adds_epu16(uc, uc), ul), ur) >> 2);
+								u8[k] = (uint16_t)cfhd_bayer_clamp_epi16(uavg, overflowprotectYUV);
+								uint16_t vl = (idx == 0) ? (uint16_t)lastV0 : (uint16_t)vv[idx - 1];
+								uint16_t vr = (idx == 7 || idx == 15) ? 0 : (uint16_t)vv[idx + 1];
+								uint16_t vc = (uint16_t)vv[idx];
+								int16_t vavg = (int16_t)(cfhd_bayer_adds_epu16(cfhd_bayer_adds_epu16(cfhd_bayer_adds_epu16(vc, vc), vl), vr) >> 2);
+								v8[k] = (uint16_t)cfhd_bayer_clamp_epi16(vavg, overflowprotectYUV);
+							}
+							lastU0 = (uint16_t)uu[15];
+							lastV0 = (uint16_t)vv[15];
+							for(k=0; k<8; k++) yy[k] = cfhd_bayer_clamp_epi16(yy[k], overflowprotectYUV);
+							if(format == COLOR_FORMAT_YR16)
+							{
+								for(k=0; k<16; k++) ptrY[k] = (unsigned short)((uint16_t)yy[k] << 6);
+								for(k=0; k<8; k++) { ptrU[k] = (unsigned short)(u8[k] << 6); ptrV[k] = (unsigned short)(v8[k] << 6); }
+								ptrY += 16; ptrU += 8; ptrV += 8;
+							}
+							else if(format == COLOR_FORMAT_V210)
+							{
+								uint32_t yuv;
+								switch(x % 12)
+								{
+								case 0:
+									for(k=0;k<16;k++) Y[k] = (unsigned short)yy[k];
+									for(k=0;k<8;k++) { U[k] = u8[k]; V[k] = v8[k]; }
+									for(k=0;k<2;k++) {
+										int yb = k*6, cb = k*3;
+										*(v210_output_ptr++) = (V[cb+0]<<V210_VALUE3_SHIFT)|(Y[yb+0]<<V210_VALUE2_SHIFT)|(U[cb+0]<<V210_VALUE1_SHIFT);
+										*(v210_output_ptr++) = (Y[yb+2]<<V210_VALUE3_SHIFT)|(U[cb+1]<<V210_VALUE2_SHIFT)|(Y[yb+1]<<V210_VALUE1_SHIFT);
+										*(v210_output_ptr++) = (U[cb+2]<<V210_VALUE3_SHIFT)|(Y[yb+3]<<V210_VALUE2_SHIFT)|(V[cb+1]<<V210_VALUE1_SHIFT);
+										*(v210_output_ptr++) = (Y[yb+5]<<V210_VALUE3_SHIFT)|(V[cb+2]<<V210_VALUE2_SHIFT)|(Y[yb+4]<<V210_VALUE1_SHIFT);
+									}
+									for(k=0;k<4;k++) Y[k] = Y[12+k];
+									U[0]=U[6]; U[1]=U[7]; V[0]=V[6]; V[1]=V[7];
+									break;
+								case 4:
+									for(k=0;k<16;k++) Y[4+k] = (unsigned short)yy[k];
+									for(k=0;k<8;k++) { U[2+k] = u8[k]; V[2+k] = v8[k]; }
+									for(k=0;k<3;k++) {
+										int yb = k*6, cb = k*3;
+										*(v210_output_ptr++) = (V[cb+0]<<V210_VALUE3_SHIFT)|(Y[yb+0]<<V210_VALUE2_SHIFT)|(U[cb+0]<<V210_VALUE1_SHIFT);
+										*(v210_output_ptr++) = (Y[yb+2]<<V210_VALUE3_SHIFT)|(U[cb+1]<<V210_VALUE2_SHIFT)|(Y[yb+1]<<V210_VALUE1_SHIFT);
+										*(v210_output_ptr++) = (U[cb+2]<<V210_VALUE3_SHIFT)|(Y[yb+3]<<V210_VALUE2_SHIFT)|(V[cb+1]<<V210_VALUE1_SHIFT);
+										*(v210_output_ptr++) = (Y[yb+5]<<V210_VALUE3_SHIFT)|(V[cb+2]<<V210_VALUE2_SHIFT)|(Y[yb+4]<<V210_VALUE1_SHIFT);
+									}
+									Y[0]=Y[18]; Y[1]=Y[19]; U[0]=U[9]; V[0]=V[9];
+									break;
+								case 8:
+									for(k=0;k<16;k++) Y[2+k] = (unsigned short)yy[k];
+									for(k=0;k<8;k++) { U[1+k] = u8[k]; V[1+k] = v8[k]; }
+									for(k=0;k<3;k++) {
+										int yb = k*6, cb = k*3;
+										*(v210_output_ptr++) = (V[cb+0]<<V210_VALUE3_SHIFT)|(Y[yb+0]<<V210_VALUE2_SHIFT)|(U[cb+0]<<V210_VALUE1_SHIFT);
+										*(v210_output_ptr++) = (Y[yb+2]<<V210_VALUE3_SHIFT)|(U[cb+1]<<V210_VALUE2_SHIFT)|(Y[yb+1]<<V210_VALUE1_SHIFT);
+										*(v210_output_ptr++) = (U[cb+2]<<V210_VALUE3_SHIFT)|(Y[yb+3]<<V210_VALUE2_SHIFT)|(V[cb+1]<<V210_VALUE1_SHIFT);
+										*(v210_output_ptr++) = (Y[yb+5]<<V210_VALUE3_SHIFT)|(V[cb+2]<<V210_VALUE2_SHIFT)|(Y[yb+4]<<V210_VALUE1_SHIFT);
+									}
+									break;
+								}
+								(void)yuv;
+							}
+							else if(format == COLOR_FORMAT_YU64)
+							{
+								for(k=0; k<8; k++)
+								{
+									ptrYUYV[0] = (unsigned short)((uint16_t)yy[2*k] << 6);
+									ptrYUYV[1] = (unsigned short)(v8[k] << 6);
+									ptrYUYV[2] = (unsigned short)((uint16_t)yy[2*k+1] << 6);
+									ptrYUYV[3] = (unsigned short)(u8[k] << 6);
+									ptrYUYV += 4;
+								}
+							}
+						}
+						if(x<width)
+						{
+							unsigned long *yu64 = (unsigned long *)ptrYUYV;
+							unsigned long *yr16Y = (unsigned long *)ptrY;
+							unsigned long *yr16U = (unsigned long *)ptrU;
+							unsigned long *yr16V = (unsigned long *)ptrV;
+							for(;x<width;x+=4)
+							{
+								if(format == COLOR_FORMAT_YR16)
+								{
+									*(yr16Y++) = (16<<16)|16;
+									*(yr16Y++) = (16<<16)|16;
+									*(yr16U++) = (128<<16)|16;
+									*(yr16V++) = (128<<16)|16;
+								}
+								else if(format == COLOR_FORMAT_V210)
+								{
+									*(v210_output_ptr++) = (512<<V210_VALUE3_SHIFT)|(64<<V210_VALUE2_SHIFT)|(512<<V210_VALUE1_SHIFT);
+									*(v210_output_ptr++) = (64<<V210_VALUE3_SHIFT)|(512<<V210_VALUE2_SHIFT)|(64<<V210_VALUE1_SHIFT);
+									*(v210_output_ptr++) = (512<<V210_VALUE3_SHIFT)|(64<<V210_VALUE2_SHIFT)|(512<<V210_VALUE1_SHIFT);
+									*(v210_output_ptr++) = (64<<V210_VALUE3_SHIFT)|(512<<V210_VALUE2_SHIFT)|(64<<V210_VALUE1_SHIFT);
+								}
+								else if(format == COLOR_FORMAT_YU64)
+								{
+									uint32_t yuv = (128<<24)|(16<<8);
+									*(yu64++) = yuv; *(yu64++) = yuv; *(yu64++) = yuv; *(yu64++) = yuv;
+								}
+							}
+						}
+						output += pitch;
+					}
+#endif
 				}
 			}
 			break;
@@ -3024,6 +3317,7 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 
 				if(colorformatdone)
 				{
+#if (1 && XMMOPT)
 					__m128i yyyyyyyy;
 					__m128i uuuuuuuu;
 					__m128i vvvvvvvv;
@@ -3196,11 +3490,64 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 						}
 						output += pitch;
 					}
+#else
+					const int16_t overflowprotectYUV = (int16_t)(0x7fff - 0xff);
+					static const int16_t dy_odd[8]  = {  9,  7, 11,  5, 13,  3, 15,  1 };
+					static const int16_t du_odd[8]  = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					static const int16_t dv_odd[8]  = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t dy_even[8] = {  1, 15,  3, 13,  5, 11,  7,  9 };
+					static const int16_t du_even[8] = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t dv_even[8] = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					for(lines=linenum; lines<linenum+height; lines++)
+					{
+						const int16_t *dy = (lines & 1) ? dy_odd : dy_even;
+						const int16_t *du = (lines & 1) ? du_odd : du_even;
+						const int16_t *dv = (lines & 1) ? dv_odd : dv_even;
+						outA8 = output;
+						for(x=0; x<width; x+=8)
+						{
+							int16_t yy[8], uu[8], vv[8], uu_s[8], vv_s[8];
+							int k;
+							if(flags & ACTIVEMETADATA_PLANAR)
+							{
+								for(k=0;k<8;k++) { yy[k]=(int16_t)sptr[k]; uu[k]=(int16_t)sptr[width+k]; vv[k]=(int16_t)sptr[width*2+k]; }
+								sptr += 8;
+							}
+							else
+							{
+								for(k=0;k<8;k++) { yy[k]=(int16_t)sptr[3*k]; uu[k]=(int16_t)sptr[3*k+1]; vv[k]=(int16_t)sptr[3*k+2]; }
+								sptr += 24;
+							}
+							for(k=0;k<8;k++)
+							{
+								yy[k] = (int16_t)(yy[k] >> 1);
+								uu[k] = (int16_t)(uu[k] >> 1);
+								vv[k] = (int16_t)(vv[k] >> 1);
+							}
+							for(k=0;k<8;k++)
+							{
+								int16_t up = (k == 0) ? 0 : uu[k-1];
+								int16_t vp = (k == 0) ? 0 : vv[k-1];
+								yy[k] = cfhd_bayer_clamp_epi16((int16_t)(cfhd_bayer_adds_epi16(yy[k], dy[k]) >> 4), overflowprotectYUV);
+								uu_s[k] = cfhd_bayer_clamp_epi16((int16_t)(cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(uu[k], up), du[k]) >> 5), overflowprotectYUV);
+								vv_s[k] = cfhd_bayer_clamp_epi16((int16_t)(cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(vv[k], vp), dv[k]) >> 5), overflowprotectYUV);
+							}
+							if(format == COLOR_FORMAT_YUYV)
+								for(k=0;k<4;k++) { outA8[0]=(uint8_t)yy[2*k]; outA8[1]=(uint8_t)uu_s[2*k+1]; outA8[2]=(uint8_t)yy[2*k+1]; outA8[3]=(uint8_t)vv_s[2*k+1]; outA8+=4; }
+							else if(format == COLOR_FORMAT_UYVY)
+								for(k=0;k<4;k++) { outA8[0]=(uint8_t)uu_s[2*k+1]; outA8[1]=(uint8_t)yy[2*k]; outA8[2]=(uint8_t)vv_s[2*k+1]; outA8[3]=(uint8_t)yy[2*k+1]; outA8+=4; }
+							else if(format == COLOR_FORMAT_YVYU)
+								for(k=0;k<4;k++) { outA8[0]=(uint8_t)yy[2*k]; outA8[1]=(uint8_t)vv_s[2*k+1]; outA8[2]=(uint8_t)yy[2*k+1]; outA8[3]=(uint8_t)uu_s[2*k+1]; outA8+=4; }
+						}
+						if(flags & ACTIVEMETADATA_PLANAR) sptr += width*2;
+						output += pitch;
+					}
+#endif
 				}
 				else
 				{
 					//int lines,y, y2, u, v, r, g, b, r2, g2, b2;
-	#if 1
+	#if (1 && XMMOPT)
 					__m128i rrrrrrrr = _mm_set1_epi16(0);
 					__m128i gggggggg = _mm_set1_epi16(0);
 					__m128i bbbbbbbb = _mm_set1_epi16(0);
@@ -3438,7 +3785,92 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 						output += pitch;
 					}
 	#else
-					assert(0) // old code disabled
+					const int16_t overflowprotectYUV = (int16_t)(0x7fff - 0xff);
+					const int16_t overflowprotectRGB = (int16_t)(0x7fff - 0x1fff);
+					static const int16_t dy_odd[8]  = {  9,  7, 11,  5, 13,  3, 15,  1 };
+					static const int16_t du_odd[8]  = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					static const int16_t dv_odd[8]  = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t dy_even[8] = {  1, 15,  3, 13,  5, 11,  7,  9 };
+					static const int16_t du_even[8] = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t dv_even[8] = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					for(lines=linenum; lines<linenum+height; lines++)
+					{
+						const int16_t *dy = (lines & 1) ? dy_odd : dy_even;
+						const int16_t *du = (lines & 1) ? du_odd : du_even;
+						const int16_t *dv = (lines & 1) ? dv_odd : dv_even;
+						outA8 = output;
+						if(cg2vs)
+						{
+							ConvertCGRGBtoVSRGB((PIXEL *)sptr, width, whitepoint, flags);
+						}
+						for(x=0; x<width; x+=8)
+						{
+							int16_t r8[8], g8[8], b8[8], yy[8], uu[8], vv[8], uu_s[8], vv_s[8];
+							int k;
+							if(flags & ACTIVEMETADATA_PLANAR)
+							{
+								for(k=0;k<8;k++) { r8[k]=(int16_t)sptr[k]; g8[k]=(int16_t)sptr[width+k]; b8[k]=(int16_t)sptr[width*2+k]; }
+								sptr += 8;
+							}
+							else if(flags & ACTIVEMETADATA_SRC_8PIXEL_PLANAR)
+							{
+								for(k=0;k<8;k++) { r8[k]=(int16_t)sptr[k]; g8[k]=(int16_t)sptr[8+k]; b8[k]=(int16_t)sptr[16+k]; }
+								sptr += 24;
+							}
+							else
+							{
+								for(k=0;k<8;k++) { r8[k]=(int16_t)sptr[3*k]; g8[k]=(int16_t)sptr[3*k+1]; b8[k]=(int16_t)sptr[3*k+2]; }
+								sptr += 24;
+							}
+							for(k=0;k<8;k++)
+							{
+								int16_t r=r8[k], g=g8[k], b=b8[k];
+								if(dnshiftto13bit < 0)
+								{
+									r = (int16_t)((uint16_t)r << (-dnshiftto13bit));
+									g = (int16_t)((uint16_t)g << (-dnshiftto13bit));
+									b = (int16_t)((uint16_t)b << (-dnshiftto13bit));
+								}
+								else if(whitepoint == 16)
+								{
+									r = (int16_t)((uint16_t)r >> dnshiftto13bit);
+									g = (int16_t)((uint16_t)g >> dnshiftto13bit);
+									b = (int16_t)((uint16_t)b >> dnshiftto13bit);
+								}
+								else
+								{
+									r = (int16_t)(r >> dnshiftto13bit);
+									g = (int16_t)(g >> dnshiftto13bit);
+									b = (int16_t)(b >> dnshiftto13bit);
+								}
+								if(saturate)
+								{
+									r = cfhd_bayer_clamp_epi16(r, overflowprotectRGB);
+									g = cfhd_bayer_clamp_epi16(g, overflowprotectRGB);
+									b = cfhd_bayer_clamp_epi16(b, overflowprotectRGB);
+								}
+								int16_t yv = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r,(int16_t)y_rmult), cfhd_bayer_mulhi_epi16(g,(int16_t)y_gmult)), cfhd_bayer_mulhi_epi16(b,(int16_t)y_bmult));
+								yy[k] = cfhd_bayer_clamp_epi16(cfhd_bayer_adds_epi16((int16_t)(cfhd_bayer_adds_epi16(yv, dy[k]) >> 4), (int16_t)yoffset), overflowprotectYUV);
+								uu[k] = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r,(int16_t)u_rmult), cfhd_bayer_mulhi_epi16(g,(int16_t)u_gmult)), cfhd_bayer_mulhi_epi16(b,(int16_t)u_bmult));
+								vv[k] = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r,(int16_t)v_rmult), cfhd_bayer_mulhi_epi16(g,(int16_t)v_gmult)), cfhd_bayer_mulhi_epi16(b,(int16_t)v_bmult));
+							}
+							for(k=0;k<8;k++)
+							{
+								int16_t up = (k == 0) ? 0 : uu[k-1];
+								int16_t vp = (k == 0) ? 0 : vv[k-1];
+								uu_s[k] = cfhd_bayer_clamp_epi16(cfhd_bayer_adds_epi16((int16_t)(cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(uu[k], up), du[k]) >> 5), 128), overflowprotectYUV);
+								vv_s[k] = cfhd_bayer_clamp_epi16(cfhd_bayer_adds_epi16((int16_t)(cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(vv[k], vp), dv[k]) >> 5), 128), overflowprotectYUV);
+							}
+							if(format == COLOR_FORMAT_YUYV)
+								for(k=0;k<4;k++) { outA8[0]=(uint8_t)yy[2*k]; outA8[1]=(uint8_t)uu_s[2*k+1]; outA8[2]=(uint8_t)yy[2*k+1]; outA8[3]=(uint8_t)vv_s[2*k+1]; outA8+=4; }
+							else if(format == COLOR_FORMAT_UYVY)
+								for(k=0;k<4;k++) { outA8[0]=(uint8_t)uu_s[2*k+1]; outA8[1]=(uint8_t)yy[2*k]; outA8[2]=(uint8_t)vv_s[2*k+1]; outA8[3]=(uint8_t)yy[2*k+1]; outA8+=4; }
+							else if(format == COLOR_FORMAT_YVYU)
+								for(k=0;k<4;k++) { outA8[0]=(uint8_t)yy[2*k]; outA8[1]=(uint8_t)vv_s[2*k+1]; outA8[2]=(uint8_t)yy[2*k+1]; outA8[3]=(uint8_t)uu_s[2*k+1]; outA8+=4; }
+						}
+						if(flags & ACTIVEMETADATA_PLANAR) sptr += width*2;
+						output += pitch;
+					}
 				/*	for(lines=0; lines<height; lines++)
 					{
 						outA8 = output;
@@ -3501,6 +3933,7 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 
 				if(colorformatdone)
 				{
+#if (1 && XMMOPT)
 					__m128i yyyyyyyy1;
 					__m128i uuuuuuuu1;
 					__m128i vvvvvvvv1;
@@ -3688,11 +4121,66 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 						}
 						output += pitch;
 					}
+#else
+					static const int16_t dy_odd[8]  = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					static const int16_t du_odd[8]  = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					static const int16_t dv_odd[8]  = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t dy_even[8] = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t du_even[8] = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t dv_even[8] = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					for(lines=linenum; lines<linenum+height; lines++)
+					{
+						const int16_t *dy = (lines & 1) ? dy_odd : dy_even;
+						const int16_t *du = (lines & 1) ? du_odd : du_even;
+						const int16_t *dv = (lines & 1) ? dv_odd : dv_even;
+						outA8 = output;
+						for(x=0; x<width; x+=16)
+						{
+							int half, k;
+							for(half=0; half<2; half++)
+							{
+								int16_t y8[8], u8[8], v8[8];
+								if(flags & ACTIVEMETADATA_SRC_8PIXEL_PLANAR)
+								{
+									for(k=0;k<8;k++) { y8[k]=(int16_t)sptr[k]; u8[k]=(int16_t)sptr[8+k]; v8[k]=(int16_t)sptr[16+k]; }
+									sptr += 24;
+								}
+								else if(flags & ACTIVEMETADATA_PLANAR)
+								{
+									for(k=0;k<8;k++) { y8[k]=(int16_t)sptr[k]; u8[k]=(int16_t)sptr[width+k]; v8[k]=(int16_t)sptr[width*2+k]; }
+									sptr += 8;
+								}
+								else
+								{
+									for(k=0;k<8;k++) { y8[k]=(int16_t)sptr[3*k]; u8[k]=(int16_t)sptr[3*k+1]; v8[k]=(int16_t)sptr[3*k+2]; }
+									sptr += 24;
+								}
+								for(k=0;k<8;k++)
+								{
+									uint8_t yp = cfhd_bayer_packus_epi16((int16_t)(cfhd_bayer_adds_epi16((int16_t)((uint16_t)y8[k] >> dnshiftto13bit), dy[k]) >> 5));
+									uint8_t up = cfhd_bayer_packus_epi16((int16_t)(cfhd_bayer_adds_epi16((int16_t)((uint16_t)u8[k] >> dnshiftto13bit), du[k]) >> 5));
+									uint8_t vp = cfhd_bayer_packus_epi16((int16_t)(cfhd_bayer_adds_epi16((int16_t)((uint16_t)v8[k] >> dnshiftto13bit), dv[k]) >> 5));
+									if(format == COLOR_FORMAT_V408)
+									{
+										outA8[0] = up; outA8[1] = yp; outA8[2] = vp; outA8[3] = 0xff;
+									}
+									else
+									{
+										outA8[0] = 0xff; outA8[1] = cfhd_bayer_subs_epu8(yp, 16); outA8[2] = up; outA8[3] = vp;
+									}
+									outA8 += 4;
+								}
+							}
+						}
+						if(flags & ACTIVEMETADATA_PLANAR) sptr += width*2;
+						output += pitch;
+					}
+#endif
 				}
 				else
 				{
 					//int lines,y, y2, u, v, r, g, b, r2, g2, b2;
-	#if 1
+	#if (1 && XMMOPT)
 					__m128i rrrrrrrr = _mm_set1_epi16(0);
 					__m128i gggggggg = _mm_set1_epi16(0);
 					__m128i bbbbbbbb = _mm_set1_epi16(0);
@@ -4026,7 +4514,103 @@ void ConvertLinesToOutput(DECODER *decoder, int width, int height, int linenum,
 						output += pitch;
 					}
 	#else
-					assert(0) // old code disabled
+					const int16_t overflowprotectRGB = (int16_t)(0x7fff - 0x1fff);
+					static const int16_t dy_odd[8]  = {  9,  7, 11,  5, 13,  3, 15,  1 };
+					static const int16_t du_odd[8]  = {  9,  7, 11,  5, 13,  3, 15,  1 };
+					static const int16_t dv_odd[8]  = {  1, 15,  3, 13,  5, 11,  7,  9 };
+					static const int16_t dy_even[8] = {  1, 15,  3, 13,  5, 11,  7,  9 };
+					static const int16_t du_even[8] = {  1, 15,  3, 13,  5, 11,  7,  9 };
+					static const int16_t dv_even[8] = {  9,  7, 11,  5, 13,  3, 15,  1 };
+					for(lines=linenum; lines<linenum+height; lines++)
+					{
+						const int16_t *dy = (lines & 1) ? dy_odd : dy_even;
+						const int16_t *du = (lines & 1) ? du_odd : du_even;
+						const int16_t *dv = (lines & 1) ? dv_odd : dv_even;
+						int width16 = (width >> 4) << 4;
+						outA8 = output;
+						if(cg2vs)
+						{
+							ConvertCGRGBtoVSRGB((PIXEL *)sptr, width, whitepoint, flags);
+						}
+						for(x=0; x<width16; x+=16)
+						{
+							int half, k;
+							for(half=0; half<2; half++)
+							{
+								int16_t r8[8], g8[8], b8[8];
+								if(flags & ACTIVEMETADATA_SRC_8PIXEL_PLANAR)
+								{
+									for(k=0;k<8;k++) { r8[k]=(int16_t)sptr[k]; g8[k]=(int16_t)sptr[8+k]; b8[k]=(int16_t)sptr[16+k]; }
+									sptr += 24;
+								}
+								else if(flags & ACTIVEMETADATA_PLANAR)
+								{
+									for(k=0;k<8;k++) { r8[k]=(int16_t)sptr[k]; g8[k]=(int16_t)sptr[width+k]; b8[k]=(int16_t)sptr[width*2+k]; }
+									sptr += 8;
+								}
+								else
+								{
+									for(k=0;k<8;k++) { r8[k]=(int16_t)sptr[3*k]; g8[k]=(int16_t)sptr[3*k+1]; b8[k]=(int16_t)sptr[3*k+2]; }
+									sptr += 24;
+								}
+								for(k=0;k<8;k++)
+								{
+									int16_t r=r8[k], g=g8[k], b=b8[k];
+									if(dnshiftto13bit < 0)
+									{
+										r = (int16_t)((uint16_t)r << (-dnshiftto13bit));
+										g = (int16_t)((uint16_t)g << (-dnshiftto13bit));
+										b = (int16_t)((uint16_t)b << (-dnshiftto13bit));
+									}
+									else if(whitepoint == 16)
+									{
+										r = (int16_t)((uint16_t)r >> dnshiftto13bit);
+										g = (int16_t)((uint16_t)g >> dnshiftto13bit);
+										b = (int16_t)((uint16_t)b >> dnshiftto13bit);
+									}
+									else
+									{
+										r = (int16_t)(r >> dnshiftto13bit);
+										g = (int16_t)(g >> dnshiftto13bit);
+										b = (int16_t)(b >> dnshiftto13bit);
+									}
+									if(saturate)
+									{
+										r = cfhd_bayer_clamp_epi16(r, overflowprotectRGB);
+										g = cfhd_bayer_clamp_epi16(g, overflowprotectRGB);
+										b = cfhd_bayer_clamp_epi16(b, overflowprotectRGB);
+									}
+									int16_t yv = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r,(int16_t)y_rmult), cfhd_bayer_mulhi_epi16(g,(int16_t)y_gmult)), cfhd_bayer_mulhi_epi16(b,(int16_t)y_bmult));
+									int16_t uv = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r,(int16_t)u_rmult), cfhd_bayer_mulhi_epi16(g,(int16_t)u_gmult)), cfhd_bayer_mulhi_epi16(b,(int16_t)u_bmult));
+									int16_t vv = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r,(int16_t)v_rmult), cfhd_bayer_mulhi_epi16(g,(int16_t)v_gmult)), cfhd_bayer_mulhi_epi16(b,(int16_t)v_bmult));
+									uint8_t yp = cfhd_bayer_packus_epi16(cfhd_bayer_adds_epi16((int16_t)(cfhd_bayer_adds_epi16(yv, dy[k]) >> 4), (int16_t)yoffset));
+									uint8_t up = cfhd_bayer_packus_epi16(cfhd_bayer_adds_epi16((int16_t)(cfhd_bayer_adds_epi16(uv, du[k]) >> 4), 128));
+									uint8_t vp = cfhd_bayer_packus_epi16(cfhd_bayer_adds_epi16((int16_t)(cfhd_bayer_adds_epi16(vv, dv[k]) >> 4), 128));
+									if(format == COLOR_FORMAT_V408)
+									{
+										outA8[0] = up; outA8[1] = yp; outA8[2] = vp; outA8[3] = 0xff;
+									}
+									else
+									{
+										outA8[0] = 0xff; outA8[1] = cfhd_bayer_subs_epu8(yp, 16); outA8[2] = up; outA8[3] = vp;
+									}
+									outA8 += 4;
+								}
+							}
+						}
+						for(; x<width; x+=4)
+						{
+							int k;
+							for(k=0;k<4;k++)
+							{
+								if(format == COLOR_FORMAT_V408) { outA8[0]=128; outA8[1]=16; outA8[2]=128; outA8[3]=255; }
+								else { outA8[0]=255; outA8[1]=0; outA8[2]=128; outA8[3]=128; }
+								outA8 += 4;
+							}
+						}
+						if(flags & ACTIVEMETADATA_PLANAR) sptr += width*2;
+						output += pitch;
+					}
 #endif
 				}
 			}
@@ -9173,6 +9757,7 @@ void FastBlendWP13(short *Aptr, short *Bptr, short *output, int bytes)
 {
 	int i=0;
 
+#if (1 && XMMOPT)
 	for(i=0; i<bytes; i+=16)
 	{
 		__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
@@ -9189,6 +9774,7 @@ void FastBlendWP13(short *Aptr, short *Bptr, short *output, int bytes)
 
 		_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 	}
+#endif
 
 	for(;i<bytes;i+=2)
 	{
@@ -9201,6 +9787,7 @@ void FastBlurV(unsigned short *Aptr, unsigned short *Bptr, unsigned short *Cptr,
 {
 	int i=0;
 
+#if (1 && XMMOPT)
 	for(i=0; i<pixels*3; i+=8)
 	{
 		__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
@@ -9222,6 +9809,7 @@ void FastBlurV(unsigned short *Aptr, unsigned short *Bptr, unsigned short *Cptr,
 
 		_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 	}
+#endif
 
 	for(;i<pixels;i++)
 	{
@@ -9243,8 +9831,10 @@ void FastSharpeningBlurV(unsigned short *Aptr,
 						 unsigned short *output, int pixels, int sharpness)
 {
 	int i=0,shift=2,B,C,preshift=0,shiftsse2,prescale=3;
+#if (1 && XMMOPT)
 	__m128i Bset;
 	__m128i Cset;
+#endif
 
 
 	switch(sharpness)
@@ -9267,16 +9857,24 @@ void FastSharpeningBlurV(unsigned short *Aptr,
 		break;
 	}
 
+	shiftsse2 = shift - prescale;
+#if (1 && XMMOPT)
 	Bset = _mm_set1_epi16(B);
 	Cset = _mm_set1_epi16(C);
-
-	shiftsse2 = shift - prescale;
 	if(preshift)
 	{
 		Bset = _mm_srai_epi16(Bset, preshift);
 		Cset = _mm_srai_epi16(Cset, preshift);
 		shiftsse2 -= preshift;
 	}
+#else
+	if(preshift)
+	{
+		B >>= preshift;
+		C >>= preshift;
+		shiftsse2 -= preshift;
+	}
+#endif
 
 /*	for(i=0;i<pixels;i++)
 	{
@@ -9285,6 +9883,7 @@ void FastSharpeningBlurV(unsigned short *Aptr,
 		*output++ = SATURATE((-(*Aptr++) + (*Bptr++)*B + (*Cptr++)*C + (*Dptr++)*B -(*Eptr++))>>shift); //B
 	}
 */
+#if (1 && XMMOPT)
 	for(i=0; i<pixels*3; i+=8)
 	{
 		__m128i mix_epi16;
@@ -9330,6 +9929,30 @@ void FastSharpeningBlurV(unsigned short *Aptr,
 
 		_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 	}
+#else
+	for(i=0; i<pixels*3; i++)
+	{
+		uint16_t a = (uint16_t)(Aptr[i] >> prescale);
+		uint16_t b = (uint16_t)(Bptr[i] >> prescale);
+		uint16_t c = (uint16_t)(Cptr[i] >> prescale);
+		uint16_t d = (uint16_t)(Dptr[i] >> prescale);
+		uint16_t e = (uint16_t)(Eptr[i] >> prescale);
+		if(preshift)
+		{
+			a = (uint16_t)((int16_t)a >> preshift);
+			e = (uint16_t)((int16_t)e >> preshift);
+		}
+		uint16_t mix = (uint16_t)(c * (uint16_t)C);
+		mix = cfhd_bayer_subs_epu16(mix, a);
+		mix = cfhd_bayer_subs_epu16(mix, e);
+		mix = cfhd_bayer_adds_epu16(mix, (uint16_t)(b * (uint16_t)B));
+		mix = cfhd_bayer_adds_epu16(mix, (uint16_t)(d * (uint16_t)B));
+		mix = cfhd_bayer_adds_epu16(mix, 0x8000);
+		mix = cfhd_bayer_subs_epu16(mix, 0x8000);
+		mix = (uint16_t)(mix << (-shiftsse2));
+		output[i] = mix;
+	}
+#endif
 }
 
 
@@ -10130,6 +10753,7 @@ void NoDemosaicRAW(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t
 				//int r1,g1,b1;
 				//int i;
 
+#if (1 && XMMOPT)
 				__m128i gggggggg,ggggggg2,rgrgrgrg,bgbgbgbg;
 				__m128i rrrrrrrr,bbbbbbbb;
 				__m128i mid8192 = _mm_set1_epi16(8192);
@@ -10138,6 +10762,7 @@ void NoDemosaicRAW(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t
 
 				__m128i overflowprotectRGB_epi16 = _mm_set1_epi16(0x7fff-0x3fff);
 				int sse2width = info->width & 0xfff8;
+#endif
 
 				bayerptr = bayer_line;
 				G = (PIXEL16U *)bayerptr;
@@ -10150,6 +10775,7 @@ void NoDemosaicRAW(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t
 
 
 				x = 0;
+#if (1 && XMMOPT)
 				for(; x<sse2width; x+=8) //TODO SSE version
 				{
 					gggggggg = _mm_loadu_si128((__m128i *)G); G+=8;
@@ -10207,6 +10833,7 @@ void NoDemosaicRAW(DECODER *decoder, FRAME_INFO *info, int thread_index, uint8_t
 					sptr[23] = _mm_extract_epi16(bbbbbbbb, 7);
 					sptr+=24;
 				}
+#endif
 
 				for(; x<info->width; x++) //TODO SSE version
 				{
@@ -12289,7 +12916,7 @@ void Row16uHalf2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_inde
 							bptr += (wavelet_array[2]->pitch>>1) * y;//(info->height-1-y);
 							aptr += (wavelet_array[3]->pitch>>1) * y;//(info->height-1-y);
 
-#if 1
+#if (1 && XMMOPT)
 							{
 								__m128i *g = (__m128i *)gptr;
 								__m128i *r = (__m128i *)rptr;
@@ -12359,6 +12986,14 @@ void Row16uHalf2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_inde
 								val <<= 2;
 								*src++ = val;
 							}
+							for(x=0;x<info->width;x++)
+							{
+								int val = *aptr++;
+								if(val < 0) val = 0;
+								if(val > 16383) val = 16383;
+								val <<= 2;
+								*src++ = val;
+							}
 							src = scanline2;
 #endif
 							if(decoder->apply_color_active_metadata)
@@ -12404,7 +13039,7 @@ void Row16uHalf2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_inde
 							rptr += (wavelet_array[1]->pitch>>1) * y;//(info->height-1-y);
 							bptr += (wavelet_array[2]->pitch>>1) * y;//(info->height-1-y);
 
-#if 1
+#if (1 && XMMOPT)
 							{
 								__m128i *g = (__m128i *)gptr;
 								__m128i *r = (__m128i *)rptr;
@@ -12501,7 +13136,9 @@ void Row16uHalf2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_inde
 					short *uptr = wavelet_array[1]->band[0];
 					short *vptr = wavelet_array[2]->band[0];
 					unsigned short *src = scanline2;
+#if (1 && XMMOPT)
 					__m128i limit_epi16 = _mm_set1_epi16(0x7fff - 0x0fff);
+#endif
 					int shift = 4;
 					int limit = 4095;
 					ROI roi;
@@ -12511,7 +13148,9 @@ void Row16uHalf2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_inde
 					if(decoder->codec.precision == 8) // old YUV
 					{
 						shift = 6;
+#if (1 && XMMOPT)
 						limit_epi16 = _mm_set1_epi16(0x7fff - 0x03ff);
+#endif
 						limit = 1023;
 					}
 
@@ -12519,7 +13158,7 @@ void Row16uHalf2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_inde
 					uptr += (wavelet_array[1]->pitch>>1) * y;//(info->height-1-y);
 					vptr += (wavelet_array[2]->pitch>>1) * y;//(info->height-1-y);
 
-#if 1
+#if (1 && XMMOPT)
 					{
 						__m128i *g = (__m128i *)yptr;
 						__m128i *r = (__m128i *)uptr;
@@ -12766,7 +13405,7 @@ void Row16uQuarter2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_i
 
 							decoder->RGBFilterBufferPhase = 0;
 
-#if 1
+#if (1 && XMMOPT)
 							{
 								__m128i *g = (__m128i *)gptr;
 								__m128i *r = (__m128i *)rptr;
@@ -12856,6 +13495,11 @@ void Row16uQuarter2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_i
 									*src++ = val;
 								}
 							}
+#else
+							for(x=0;x<info->width;x++) { int val = *rptr++; if(val<0) val=0; if(val>16383) val=16383; *src++ = (unsigned short)(val<<2); }
+							for(x=0;x<info->width;x++) { int val = *gptr++; if(val<0) val=0; if(val>16383) val=16383; *src++ = (unsigned short)(val<<2); }
+							for(x=0;x<info->width;x++) { int val = *bptr++; if(val<0) val=0; if(val>16383) val=16383; *src++ = (unsigned short)(val<<2); }
+							for(x=0;x<info->width;x++) { int val = *aptr++; if(val<0) val=0; if(val>16383) val=16383; *src++ = (unsigned short)(val<<2); }
 #endif
 							src = scanline2;
 							if(decoder->apply_color_active_metadata)
@@ -12904,7 +13548,7 @@ void Row16uQuarter2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_i
 							rptr += (channelpitch[1]>>1) * y;//(info->height-1-y);
 							bptr += (channelpitch[2]>>1) * y;//(info->height-1-y);
 
-#if 1
+#if (1 && XMMOPT)
 							{
 								__m128i *g = (__m128i *)gptr;
 								__m128i *r = (__m128i *)rptr;
@@ -12973,6 +13617,10 @@ void Row16uQuarter2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_i
 									*src++ = val;
 								}
 							}
+#else
+							for(x=0;x<info->width;x++) { int val = *gptr++; if(val<0) val=0; if(val>16383) val=16383; *src++ = (unsigned short)(val<<2); }
+							for(x=0;x<info->width;x++) { int val = *rptr++; if(val<0) val=0; if(val>16383) val=16383; *src++ = (unsigned short)(val<<2); }
+							for(x=0;x<info->width;x++) { int val = *bptr++; if(val<0) val=0; if(val>16383) val=16383; *src++ = (unsigned short)(val<<2); }
 #endif
 							src = scanline2;
 							if(decoder->apply_color_active_metadata)
@@ -13033,7 +13681,7 @@ void Row16uQuarter2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_i
 						unsigned short *chns[3];
 						int colorspace = color_space; 
 
-#if 1
+#if (1 && XMMOPT)
 						{
 							__m128i *Y = (__m128i *)planar_output[0];
 							__m128i *U = (__m128i *)planar_output[1];
@@ -13115,15 +13763,20 @@ void Row16uQuarter2OutputFormat(DECODER *decoder, FRAME_INFO *info, int thread_i
 						}
 #else
 						//non SSE2
-						for(x=0;x<info->width*2;x++)
 						{
-							int val = *gptr++;
-							if(val < 0) val = 0;
-							if(val > 16383) val = 16383;
-							val <<= 2;
-							*src++ = val;
+							short *yptr = (short *)planar_output[0];
+							short *uptr = (short *)planar_output[1];
+							short *vptr = (short *)planar_output[2];
+							int widthY = info->width;
+							int widthC = info->width / 2;
+							chns[0] = src;
+							for(x=0;x<widthY;x++) { int val = *yptr++; if(val<0) val=0; if(val>4095) val=4095; *src++ = (unsigned short)(val<<4); }
+							chns[1] = src;
+							for(x=0;x<widthC;x++) { int val = *uptr++; if(val<0) val=0; if(val>4095) val=4095; *src++ = (unsigned short)(val<<4); }
+							chns[2] = src;
+							for(x=0;x<widthC;x++) { int val = *vptr++; if(val<0) val=0; if(val>4095) val=4095; *src++ = (unsigned short)(val<<4); }
+							src = scanline2;
 						}
-						src = scanline2;
 #endif
 
 						//planar_output[0] = (uint8_t*)src;
@@ -16034,7 +16687,11 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 	{
 		unsigned short *sptr = src;
 		short *signed_sptr = (short *)src;
+#if (1 && XMMOPT)
 		__m128i limiterRGB12 = _mm_set1_epi16(0x7fff - 0x0fff);
+#else
+		const int16_t limiterRGB12 = (int16_t)(0x7fff - 0x0fff);
+#endif
 
 		if(whitepoint==13)
 		{
@@ -16044,6 +16701,7 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 				{
 					for(x=0; x<width; x+=8)
 					{
+#if (1 && XMMOPT)
 						__m128i a_epi16 = _mm_load_si128((__m128i *)&signed_sptr[24]); //13-bit
 
 						a_epi16 = _mm_srai_epi16(a_epi16, 1);  //12-bit
@@ -16057,6 +16715,19 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 						a_epi16 = _mm_slli_epi16(a_epi16, 1);  //13-bit
 
 						_mm_store_si128((__m128i *)&signed_sptr[24], a_epi16);
+#else
+						int xx;
+						for(xx=0; xx<8; xx++)
+						{
+							int16_t a = (int16_t)(signed_sptr[24 + xx] >> 1);
+							a = cfhd_bayer_clamp_epi16(a, limiterRGB12);
+							a = (int16_t)cfhd_bayer_subs_epu16((uint16_t)a, (uint16_t)alphacompandDCoffset);
+							a = (int16_t)((uint16_t)a << 3);
+							a = cfhd_bayer_mulhi_epi16(a, (int16_t)alphacompandGain);
+							a = cfhd_bayer_clamp_epi16(a, limiterRGB12);
+							signed_sptr[24 + xx] = (int16_t)((uint16_t)a << 1);
+						}
+#endif
 
 /*
 						int xx;
@@ -16086,7 +16757,9 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 					if((width*3) & ~15) // non-aligned memory access
 						width8 = 0;
 
-					for(x=0; x<width8; x+=8)
+					x=0;
+#if (1 && XMMOPT)
+					for(; x<width8; x+=8)
 					{
 						__m128i a_epi16 = _mm_load_si128((__m128i *)&signed_sptr[width*3]); //13-bit
 						
@@ -16104,6 +16777,7 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 
 						signed_sptr+=8;
 					}
+#endif
 
 					for(;x<width; x++)
 					{
@@ -16148,6 +16822,7 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 				{
 					for(x=0; x<width; x+=8)
 					{
+#if (1 && XMMOPT)
 						__m128i a_epi16 = _mm_load_si128((__m128i *)&sptr[24]); //16-bit
 
 						a_epi16 = _mm_srli_epi16(a_epi16, 4);  //12-bit
@@ -16159,6 +16834,18 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 						a_epi16 = _mm_slli_epi16(a_epi16, 4);  //16-bit
 
 						_mm_store_si128((__m128i *)&sptr[24], a_epi16);
+#else
+						int xx;
+						for(xx=0; xx<8; xx++)
+						{
+							int16_t a = (int16_t)(sptr[24 + xx] >> 4);
+							a = (int16_t)cfhd_bayer_subs_epu16((uint16_t)a, (uint16_t)alphacompandDCoffset);
+							a = (int16_t)((uint16_t)a << 3);
+							a = cfhd_bayer_mulhi_epi16(a, (int16_t)alphacompandGain);
+							a = cfhd_bayer_clamp_epi16(a, limiterRGB12);
+							sptr[24 + xx] = (unsigned short)((uint16_t)a << 4);
+						}
+#endif
 
 						/*
 						int xx;
@@ -16191,7 +16878,9 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 						width8 = 0;
 
 
-					for(x=0; x<width8; x+=8)
+					x=0;
+#if (1 && XMMOPT)
+					for(; x<width8; x+=8)
 					{
 						__m128i a_epi16 = _mm_load_si128((__m128i *)&sptr[width*3]); //16-bit
 						
@@ -16207,6 +16896,7 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 
 						sptr+=8;
 					}
+#endif
 
 					for(;x<width; x++)
 					{
@@ -16881,6 +17571,7 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 						}
 						else
 						{
+#if (1 && XMMOPT)
 							__m128i limiterRGB13 = _mm_set1_epi16(0x7fff - 0x1fff);
 
 							for(x=0;x<width; x+=2)
@@ -16896,6 +17587,17 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 								signed_sptr+=8;
 								outA16+=8;
 							}
+#else
+							const int16_t limiterRGB13 = (int16_t)(0x7fff - 0x1fff);
+							for(x=0; x<width; x++)
+							{
+								int k;
+								for(k=0; k<4; k++)
+									outA16[k] = (unsigned short)((uint16_t)cfhd_bayer_clamp_epi16(signed_sptr[k], limiterRGB13) << 3);
+								signed_sptr += 4;
+								outA16 += 4;
+							}
+#endif
 						}
 					}
 					output += pitch;
@@ -17130,6 +17832,7 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 							}
 							else
 							{
+#if (1 && XMMOPT)
 								for(x=0;x<width; x+=2)
 								{
 									__m128i rgba_epi16 = _mm_load_si128((__m128i *)sptr); //13-bit signed
@@ -17138,6 +17841,11 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 									sptr+=8;
 									outA16+=8;
 								}
+#else
+								memcpy(outA16, sptr, (size_t)width * 4 * sizeof(unsigned short));
+								sptr += width * 4;
+								outA16 += width * 4;
+#endif
 							}
 						}
 						output += pitch;
@@ -17153,6 +17861,7 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 
 				if(colorformatdone)
 				{
+#if (1 && XMMOPT)
 					__m128i yyyyyyyy1;
 					__m128i uuuuuuuu1;
 					__m128i vvvvvvvv1;
@@ -17372,11 +18081,68 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 						}
 						output += pitch;
 					}
+#else
+					static const int16_t dy_odd[8]  = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					static const int16_t du_odd[8]  = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					static const int16_t dv_odd[8]  = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t dy_even[8] = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t du_even[8] = {  2, 30,  6, 26, 10, 22, 14, 18 };
+					static const int16_t dv_even[8] = { 18, 14, 22, 10, 26,  6, 30,  2 };
+					for(lines=linenum; lines<linenum+height; lines++)
+					{
+						const int16_t *dy = (lines & 1) ? dy_odd : dy_even;
+						const int16_t *du = (lines & 1) ? du_odd : du_even;
+						const int16_t *dv = (lines & 1) ? dv_odd : dv_even;
+						int width16 = (width>>4)<<4;
+						outA8 = output;
+						for(x=0; x<width16; x+=16)
+						{
+							int half, k;
+							for(half=0; half<2; half++)
+							{
+								int16_t y8[8], u8[8], v8[8], a8[8];
+								if(flags & ACTIVEMETADATA_SRC_8PIXEL_PLANAR)
+								{
+									for(k=0;k<8;k++) { y8[k]=(int16_t)sptr[k]; u8[k]=(int16_t)sptr[8+k]; v8[k]=(int16_t)sptr[16+k]; a8[k]=(int16_t)sptr[24+k]; }
+									sptr += 32;
+								}
+								else if(flags & ACTIVEMETADATA_PLANAR)
+								{
+									for(k=0;k<8;k++) { y8[k]=(int16_t)sptr[k]; u8[k]=(int16_t)sptr[width+k]; v8[k]=(int16_t)sptr[width*2+k]; a8[k]=(int16_t)sptr[width*3+k]; }
+									sptr += 8;
+								}
+								else
+								{
+									for(k=0;k<8;k++) { y8[k]=(int16_t)sptr[4*k]; u8[k]=(int16_t)sptr[4*k+1]; v8[k]=(int16_t)sptr[4*k+2]; a8[k]=(int16_t)sptr[4*k+3]; }
+									sptr += 32;
+								}
+								for(k=0;k<8;k++)
+								{
+									uint8_t yp = cfhd_bayer_packus_epi16((int16_t)(cfhd_bayer_adds_epi16((int16_t)((uint16_t)y8[k] >> dnshiftto13bit), dy[k]) >> 5));
+									uint8_t up = cfhd_bayer_packus_epi16((int16_t)(cfhd_bayer_adds_epi16((int16_t)((uint16_t)u8[k] >> dnshiftto13bit), du[k]) >> 5));
+									uint8_t vp = cfhd_bayer_packus_epi16((int16_t)(cfhd_bayer_adds_epi16((int16_t)((uint16_t)v8[k] >> dnshiftto13bit), dv[k]) >> 5));
+									uint8_t ap = cfhd_bayer_packus_epi16((int16_t)((int16_t)((uint16_t)a8[k] >> dnshiftto13bit) >> 5));
+									if(format == COLOR_FORMAT_V408)
+									{
+										outA8[0] = up; outA8[1] = yp; outA8[2] = vp; outA8[3] = ap;
+									}
+									else
+									{
+										outA8[0] = ap; outA8[1] = cfhd_bayer_subs_epu8(yp, 16); outA8[2] = up; outA8[3] = vp;
+									}
+									outA8 += 4;
+								}
+							}
+						}
+						if(flags & ACTIVEMETADATA_PLANAR) sptr += width*3;
+						output += pitch;
+					}
+#endif
 				}
 				else
 				{
 					//int lines,y, y2, u, v, r, g, b, r2, g2, b2;
-	#if 1
+	#if (1 && XMMOPT)
 					__m128i rrrrrrrr = _mm_set1_epi16(0);
 					__m128i gggggggg = _mm_set1_epi16(0);
 					__m128i bbbbbbbb = _mm_set1_epi16(0);
@@ -17759,7 +18525,108 @@ void Convert4444LinesToOutput(DECODER *decoder, int width, int height, int linen
 						output += pitch;
 					}
 	#else
-					assert(0) // old code disabled
+					const int16_t overflowprotectRGB = (int16_t)(0x7fff - 0x1fff);
+					static const int16_t dy_odd[8]  = {  9,  7, 11,  5, 13,  3, 15,  1 };
+					static const int16_t du_odd[8]  = {  9,  7, 11,  5, 13,  3, 15,  1 };
+					static const int16_t dv_odd[8]  = {  1, 15,  3, 13,  5, 11,  7,  9 };
+					static const int16_t dy_even[8] = {  1, 15,  3, 13,  5, 11,  7,  9 };
+					static const int16_t du_even[8] = {  1, 15,  3, 13,  5, 11,  7,  9 };
+					static const int16_t dv_even[8] = {  9,  7, 11,  5, 13,  3, 15,  1 };
+					for(lines=linenum; lines<linenum+height; lines++)
+					{
+						const int16_t *dy = (lines & 1) ? dy_odd : dy_even;
+						const int16_t *du = (lines & 1) ? du_odd : du_even;
+						const int16_t *dv = (lines & 1) ? dv_odd : dv_even;
+						int width16 = (width >> 4) << 4;
+						outA8 = output;
+						if(cg2vs)
+						{
+							ConvertCGRGBAtoVSRGBA((PIXEL *)sptr, width, whitepoint, flags);
+						}
+						for(x=0; x<width16; x+=16)
+						{
+							int half, k;
+							for(half=0; half<2; half++)
+							{
+								int16_t r8[8], g8[8], b8[8], a8[8];
+								if(flags & ACTIVEMETADATA_SRC_8PIXEL_PLANAR)
+								{
+									for(k=0;k<8;k++) { r8[k]=(int16_t)sptr[k]; g8[k]=(int16_t)sptr[8+k]; b8[k]=(int16_t)sptr[16+k]; a8[k]=(int16_t)sptr[24+k]; }
+									sptr += 32;
+								}
+								else if(flags & ACTIVEMETADATA_PLANAR)
+								{
+									for(k=0;k<8;k++) { r8[k]=(int16_t)sptr[k]; g8[k]=(int16_t)sptr[width+k]; b8[k]=(int16_t)sptr[width*2+k]; a8[k]=(int16_t)sptr[width*3+k]; }
+									sptr += 8;
+								}
+								else
+								{
+									for(k=0;k<8;k++) { r8[k]=(int16_t)sptr[4*k]; g8[k]=(int16_t)sptr[4*k+1]; b8[k]=(int16_t)sptr[4*k+2]; a8[k]=(int16_t)sptr[4*k+3]; }
+									sptr += 32;
+								}
+								for(k=0;k<8;k++)
+								{
+									int16_t r=r8[k], g=g8[k], b=b8[k], a=a8[k];
+									if(dnshiftto13bit < 0)
+									{
+										r = (int16_t)((uint16_t)r << (-dnshiftto13bit));
+										g = (int16_t)((uint16_t)g << (-dnshiftto13bit));
+										b = (int16_t)((uint16_t)b << (-dnshiftto13bit));
+										a = (int16_t)((uint16_t)a << (-dnshiftto13bit));
+									}
+									else if(whitepoint == 16)
+									{
+										r = (int16_t)((uint16_t)r >> dnshiftto13bit);
+										g = (int16_t)((uint16_t)g >> dnshiftto13bit);
+										b = (int16_t)((uint16_t)b >> dnshiftto13bit);
+										a = (int16_t)((uint16_t)a >> dnshiftto13bit);
+									}
+									else
+									{
+										r = (int16_t)(r >> dnshiftto13bit);
+										g = (int16_t)(g >> dnshiftto13bit);
+										b = (int16_t)(b >> dnshiftto13bit);
+										a = (int16_t)(a >> dnshiftto13bit);
+									}
+									if(saturate)
+									{
+										r = cfhd_bayer_clamp_epi16(r, overflowprotectRGB);
+										g = cfhd_bayer_clamp_epi16(g, overflowprotectRGB);
+										b = cfhd_bayer_clamp_epi16(b, overflowprotectRGB);
+										a = cfhd_bayer_clamp_epi16(a, overflowprotectRGB);
+									}
+									int16_t yv = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r,(int16_t)y_rmult), cfhd_bayer_mulhi_epi16(g,(int16_t)y_gmult)), cfhd_bayer_mulhi_epi16(b,(int16_t)y_bmult));
+									int16_t uv = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r,(int16_t)u_rmult), cfhd_bayer_mulhi_epi16(g,(int16_t)u_gmult)), cfhd_bayer_mulhi_epi16(b,(int16_t)u_bmult));
+									int16_t vv = cfhd_bayer_adds_epi16(cfhd_bayer_adds_epi16(cfhd_bayer_mulhi_epi16(r,(int16_t)v_rmult), cfhd_bayer_mulhi_epi16(g,(int16_t)v_gmult)), cfhd_bayer_mulhi_epi16(b,(int16_t)v_bmult));
+									uint8_t yp = cfhd_bayer_packus_epi16(cfhd_bayer_adds_epi16((int16_t)(cfhd_bayer_adds_epi16(yv, dy[k]) >> 4), (int16_t)yoffset));
+									uint8_t up = cfhd_bayer_packus_epi16(cfhd_bayer_adds_epi16((int16_t)(cfhd_bayer_adds_epi16(uv, du[k]) >> 4), 128));
+									uint8_t vp = cfhd_bayer_packus_epi16(cfhd_bayer_adds_epi16((int16_t)(cfhd_bayer_adds_epi16(vv, dv[k]) >> 4), 128));
+									uint8_t ap = cfhd_bayer_packus_epi16((int16_t)(a >> 5));
+									if(format == COLOR_FORMAT_V408)
+									{
+										outA8[0] = up; outA8[1] = yp; outA8[2] = vp; outA8[3] = ap;
+									}
+									else
+									{
+										outA8[0] = ap; outA8[1] = cfhd_bayer_subs_epu8(yp, 16); outA8[2] = up; outA8[3] = vp;
+									}
+									outA8 += 4;
+								}
+							}
+						}
+						for(; x<width; x+=4)
+						{
+							int k;
+							for(k=0;k<4;k++)
+							{
+								if(format == COLOR_FORMAT_V408) { outA8[0]=128; outA8[1]=16; outA8[2]=128; outA8[3]=255; }
+								else { outA8[0]=255; outA8[1]=0; outA8[2]=128; outA8[3]=128; }
+								outA8 += 4;
+							}
+						}
+						if(flags & ACTIVEMETADATA_PLANAR) sptr += width*3;
+						output += pitch;
+					}
 #endif
 				}
 			}

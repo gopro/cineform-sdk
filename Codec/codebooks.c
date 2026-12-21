@@ -24,7 +24,6 @@
 #endif
 
 #include <assert.h>
-#include <emmintrin.h>
 #include "codebooks.h"
 #include "codec.h"
 #include "vlc.h"

@@ -33,7 +33,9 @@
 #include <assert.h>
 #include <math.h>
 #include <limits.h>
+#if _XMMOPT
 #include <emmintrin.h>		// SSE2 intrinsics
+#endif
 
 #include "spatial.h"
 #include "filter.h"			// Declarations of filter routines
@@ -239,11 +241,13 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	PIXEL *highptr = highpass;
 	int column = 0;
 
+#if (1 && XMMOPT)
 	__m128i *input_ptr = (__m128i *)input;
 	__m128i *lowpass_ptr;
 	__m128i *highpass_ptr;
 	__m128i input1_epi16;
 	__m128i mask_epi16;
+#endif
 
 	int highpass_value;
 
@@ -259,6 +263,7 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	sum = DivideByShift(sum, 3);
 	highpass_value = SATURATE(sum);
 
+#if (1 && XMMOPT)
 	// Set the input pointer for the fast loop
 	input_ptr = (__m128i *)&input[column];
 
@@ -279,7 +284,6 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	// Intialize the mask used for downsampling the convolution results
 	mask_epi16 = _mm_set1_epi32(0x0000FFFF);
 
-#if (1 && XMMOPT)
 	// Process two sets of four input pixels to get one set of four output pixels
 	for (; column < post_column; column += column_step)
 	{
@@ -562,10 +566,12 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	PIXEL *highptr = highpass;
 	int column = 0;
 
+#if (1 && XMMOPT)
 	__m128i *input_ptr = (__m128i *)input;
 	__m128i *lowpass_ptr;
 	__m128i *highpass_ptr;
 	__m128i input1_epi16;
+#endif
 
 	int highpass_value;
 
@@ -581,6 +587,7 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	sum = DivideByShift(sum, 3);
 	highpass_value = SATURATE(sum);
 
+#if (1 && XMMOPT)
 	// Set the input pointer for the fast loop
 	input_ptr = (__m128i *)&input[column];
 
@@ -598,8 +605,6 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	assert(ISALIGNED16(lowpass_ptr));
 	assert(ISALIGNED16(highpass_ptr));
 
-
-#if (1 && XMMOPT)
 	// Process two sets of four input pixels to get one set of four output pixels
 	for (; column < post_column; column += column_step)
 	{
@@ -898,10 +903,12 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	PIXEL *highptr = highpass;
 	int column = 0;
 
+#if (1 && XMMOPT)
 	__m128i *input_ptr = (__m128i *)input;
 	__m128i *lowpass_ptr;
 	__m128i *highpass_ptr;
 	__m128i input1_epi16;
+#endif
 
 	int highpass_value;
 
@@ -917,6 +924,7 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	sum = DivideByShift(sum, 3);
 	highpass_value = SATURATE(sum);
 
+#if (1 && XMMOPT)
 	// Set the input pointer for the fast loop
 	input_ptr = (__m128i *)&input[column];
 
@@ -934,8 +942,6 @@ void FilterHorizontalRow16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, int w
 	assert(ISALIGNED16(lowpass_ptr));
 	assert(ISALIGNED16(highpass_ptr));
 
-
-#if (1 && XMMOPT)
 	// Process two sets of four input pixels to get one set of four output pixels
 	for (; column < post_column; column += column_step)
 	{
@@ -1214,18 +1220,11 @@ void FilterHorizontalRowBYR3_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	PIXEL *highptrDG;
 	int column = 0;
 
-#if 0
-	// This version caused a compiler warning
-	__m128i *inputR_ptr = (__m128i *)lineR;
-	__m128i *inputG_ptr = (__m128i *)lineG;
-	__m128i *inputg_ptr = (__m128i *)lineg;
-	__m128i *inputB_ptr = (__m128i *)lineB;
-#else
+#if (1 && XMMOPT)
 	__m128i *inputR_ptr;
 	__m128i *inputG_ptr;
 	__m128i *inputg_ptr;
 	__m128i *inputB_ptr;
-#endif
 	__m128i *lowpassGG_ptr;
 	__m128i *lowpassRG_ptr;
 	__m128i *lowpassBG_ptr;
@@ -1238,6 +1237,7 @@ void FilterHorizontalRowBYR3_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	__m128i inputG_epi16;
 	__m128i inputg_epi16;
 	__m128i inputB_epi16;
+#endif
 
 	int highpass_valueGG;
 	int highpass_valueRG;
@@ -1320,6 +1320,7 @@ void FilterHorizontalRowBYR3_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	highpass_valueBG = SATURATE(sumBG);
 	highpass_valueDG = SATURATE(sumDG);
 
+#if (1 && XMMOPT)
 	// Set the input pointer for the fast loop
 	inputR_ptr = (__m128i *)&lineR[column];
 	inputG_ptr = (__m128i *)&lineG[column];
@@ -1346,7 +1347,6 @@ void FilterHorizontalRowBYR3_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	assert(ISALIGNED16(highpassBG_ptr));
 	assert(ISALIGNED16(highpassDG_ptr));
 
-#if 1
 	{
 		__m128i GG1_epi16;
 		__m128i RG1_epi16;
@@ -1878,6 +1878,22 @@ void FilterHorizontalRowBYR3_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	highptrBG = (PIXEL *)highpassBG_ptr;
 	highptrDG = (PIXEL *)highpassDG_ptr;
 
+#else
+	g = (lineG[column + 0] + lineg[column + 0]) >> 1;
+	g2 = (lineG[column + 1] + lineg[column + 1]) >> 1;
+	sumGG = g + g2;
+	sumRG = (((lineR[column + 0]-g)>>1)+512) + (((lineR[column + 1]-g2)>>1)+512);
+	sumBG = (((lineB[column + 0]-g)>>1)+512) + (((lineB[column + 1]-g2)>>1)+512);
+	sumDG = ((lineG[column + 0] - lineg[column + 0]+1024)>>1) + ((lineG[column + 1] - lineg[column + 1]+1024)>>1);
+	*(lowptrGG++) = SATURATE(sumGG);
+	*(lowptrRG++) = SATURATE(sumRG);
+	*(lowptrBG++) = SATURATE(sumBG);
+	*(lowptrDG++) = SATURATE(sumDG);
+	*(highptrGG++) = SATURATE(highpass_valueGG);
+	*(highptrRG++) = SATURATE(highpass_valueRG);
+	*(highptrBG++) = SATURATE(highpass_valueBG);
+	*(highptrDG++) = SATURATE(highpass_valueDG);
+	column += 2;
 #endif
 	// Process the last group of columns as a special case to handle the border
 	for (; column < last_column; column += 2)
@@ -2071,6 +2087,7 @@ void FilterHorizontalRowRGB30_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	PIXEL *highptrBB;
 	int column = 0;
 
+#if (1 && XMMOPT)
 	__m128i *inputRGB_ptr;
 	__m128i *lowpassGG_ptr;
 	__m128i *lowpassRR_ptr;
@@ -2078,6 +2095,7 @@ void FilterHorizontalRowRGB30_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	__m128i *highpassGG_ptr;
 	__m128i *highpassRR_ptr;
 	__m128i *highpassBB_ptr;
+#endif
 
 	int highpass_valueGG;
 	int highpass_valueRR;
@@ -2261,6 +2279,7 @@ void FilterHorizontalRowRGB30_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	highpass_valueGG = SATURATE(sumGG);
 	highpass_valueBB = SATURATE(sumBB);
 
+#if (1 && XMMOPT)
 	// Set the input pointer for the fast loop
 	inputRGB_ptr = (__m128i *)&pixelptr[column];
 
@@ -2280,7 +2299,6 @@ void FilterHorizontalRowRGB30_16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	assert(ISALIGNED16(highpassRR_ptr));
 	assert(ISALIGNED16(highpassBB_ptr));
 
-#if 1
 	{
 		__m128i GG1_epi32;
 		__m128i RR1_epi32;
@@ -3654,12 +3672,14 @@ void FilterHorizontalRow10bit16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	PIXEL *highptr = highpass;
 	int column = 0;
 
+#if (1 && XMMOPT)
 	__m128i *input_ptr = (__m128i *)input;
 	__m128i *lowpass_ptr;
 	__m128i *highpass_ptr;
 	__m128i input1_epi16;
 	__m128i mask_epi16;
 	__m128i three = _mm_set1_epi16(3);
+#endif
 
 	int highpass_value;
 
@@ -3675,6 +3695,7 @@ void FilterHorizontalRow10bit16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	sum = DivideByShift(sum, 3);
 	highpass_value = SATURATE(sum);
 
+#if (1 && XMMOPT)
 	// Set the input pointer for the fast loop
 	input_ptr = (__m128i *)&input[column];
 
@@ -3696,7 +3717,6 @@ void FilterHorizontalRow10bit16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass, 
 	// Intialize the mask used for downsampling the convolution results
 	mask_epi16 = _mm_set1_epi32(0x0000FFFF);
 
-#if (1 && XMMOPT)
 	// Process two sets of four input pixels to get one set of four output pixels
 	for (; column < post_column; column += column_step)
 	{
@@ -4047,16 +4067,19 @@ void FilterHorizontalRowScaled16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	PIXEL *highptr = highpass;
 	int column = 0;
 
+#if (1 && XMMOPT)
 	__m128i *input_ptr = (__m128i *)input;
 	__m128i *lowpass_ptr;
 	__m128i *highpass_ptr;
 	__m128i input1_epi16;
+#endif
 
 	int highpass_value;
 
 	// Prescaling is performed by quantization
 	assert(lowpass_scale == 0 && highpass_scale == 0);
 
+#if (1 && XMMOPT)
 #if _PREROLL
 
 	// Preprocess the first lowpass and highpass columns for memory alignment
@@ -4356,6 +4379,22 @@ void FilterHorizontalRowScaled16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 
 	lowptr = (PIXEL *)lowpass_ptr;
 	highptr = (PIXEL *)highpass_ptr;
+#else
+	sum = 0;
+	sum +=  5 * input[column + 0];
+	sum -= 11 * input[column + 1];
+	sum +=  4 * input[column + 2];
+	sum +=  4 * input[column + 3];
+	sum -=  1 * input[column + 4];
+	sum -=  1 * input[column + 5];
+	sum += ROUNDING(sum,8);
+	sum = DivideByShift(sum, 3);
+	highpass_value = SATURATE(sum);
+	sum = input[column] + input[column + 1];
+	*(lowptr++) = SATURATE(sum);
+	*(highptr++) = SATURATE(highpass_value);
+	column += 2;
+#endif
 
 #if !_PREROLL
 	// The lowpass results are behind by one column
@@ -4487,18 +4526,19 @@ void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass
 	PIXEL *highptr = highpass;
 	int column = 0;
 
+#if (1 && XMMOPT)
 	__m128i *input_ptr = (__m128i *)input;
 	__m128i *lowpass_ptr;
 	__m128i *highpass_ptr;
 	__m128i input1_epi16;
-	int lastsumvalue = 0;
-
-	int highpass_value;
-
 	__m128i quant_epi16;
 	__m128i offset_epi16;
 	__m128i zero_epi16;
 	//__m128i sign_epi16;
+#endif
+	int lastsumvalue = 0;
+
+	int highpass_value;
 
 	int multiplier;
 
@@ -4510,11 +4550,12 @@ void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass
 
 	// Change division to multiplication by a fraction
 	multiplier = (uint32_t)(1 << 16) / lp_divisor;
+#if (1 && XMMOPT)
 	quant_epi16 = _mm_set1_epi16(multiplier);
 	zero_epi16 = _mm_set1_epi16(0);
-
 #if MIDPOINT_PREQUANT
 	offset_epi16 = _mm_set1_epi16(prequant_midpoint);
+#endif
 #endif
 
 
@@ -4537,6 +4578,7 @@ void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass
 	highpass_value = SATURATE(sum);
 
 
+#if (1 && XMMOPT) // SSE2
 	// Set the input pointer for the fast loop
 	input_ptr = (__m128i *)&input[column];
 
@@ -4554,8 +4596,6 @@ void FilterHorizontalRowScaled16sDifferenceFiltered(PIXEL *input, PIXEL *lowpass
 	assert(ISALIGNED16(lowpass_ptr));
 	assert(ISALIGNED16(highpass_ptr));
 
-
-#if (1 && XMMOPT) // SSE2
 	// Process two sets of four input pixels to get one set of four output pixels
 	for (; column < post_column; column += column_step)
 	{
@@ -4986,17 +5026,18 @@ void FilterHorizontalRowQuant16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	PIXEL *highptr = highpass;
 	int column = 0;
 
-	__m128i *input_ptr = (__m128i *)input;
-	__m128i *lowpass_ptr;
-	__m128i *highpass_ptr;
-	__m128i input1_epi16;
-
 	int highpass_value;
 
 	// Prescaling is performed by quantization
 
 	uint32_t lp_multiplier = (uint32_t)(1 << 16) / lp_div;
 	uint32_t hp_multiplier = (uint32_t)(1 << 16) / hp_div;
+
+#if (1 && XMMOPT)
+	__m128i *input_ptr = (__m128i *)input;
+	__m128i *lowpass_ptr;
+	__m128i *highpass_ptr;
+	__m128i input1_epi16;
 
 	int lp_prequant_midpoint = lp_div/2;
 	int hp_prequant_midpoint = hp_div/2;
@@ -5007,6 +5048,7 @@ void FilterHorizontalRowQuant16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	__m128i lp_offset_epi16 = _mm_set1_epi16(lp_prequant_midpoint);
 	__m128i hp_offset_epi16 = _mm_set1_epi16(hp_prequant_midpoint);
 	__m128i zero_si128 = _mm_setzero_si128();
+#endif
 
 
 	// Preprocess the first lowpass and highpass columns for memory alignment
@@ -5025,6 +5067,7 @@ void FilterHorizontalRowQuant16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 	highpass_value = SATURATE(sum);
 
 
+#if (1 && XMMOPT)
 	// Set the input pointer for the fast loop
 	input_ptr = (__m128i *)&input[column];
 
@@ -5318,6 +5361,18 @@ void FilterHorizontalRowQuant16s(PIXEL *input, PIXEL *lowpass, PIXEL *highpass,
 
 	lowptr = (PIXEL *)lowpass_ptr;
 	highptr = (PIXEL *)highpass_ptr;
+#else
+	sum = input[column] + input[column + 1];
+	sum *= lp_multiplier;
+	sum >>= 16;
+	*(lowptr++) = SATURATE(sum);
+	sign = (highpass_value < 0) ? -1 : 1;
+	sum = (highpass_value < 0) ? -highpass_value : highpass_value;
+	sum *= hp_multiplier;
+	sum >>= 16;
+	*(highptr++) = SATURATE(sum * sign);
+	column += 2;
+#endif
 
 #if !_PREROLL
 	// The lowpass results are behind by one column
@@ -8404,11 +8459,13 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 	int k;
 
 
+#if (1 && XMMOPT)
 	__m128i quant_epi16;
 	__m128i offset_epi16;
 	__m128i zero_epi16;
 	__m128i sign_epi16;
 	__m128i tmp_epi16;
+#endif
 
 	int lastsum;
 	int multiplier;
@@ -8445,10 +8502,12 @@ void FilterSpatialQuantDifferenceLL16s(PIXEL *input_image, int input_pitch,
 
 	// Change division to multiplication by a fraction
 	multiplier = (uint32_t)(1 << 16) / lowlow_quantization;
+#if (1 && XMMOPT)
 	quant_epi16 = _mm_set1_epi16(multiplier);
 	zero_epi16 = _mm_set1_epi16(0);
 #if MIDPOINT_PREQUANT
 	offset_epi16 = _mm_set1_epi16(prequant_midpoint);
+#endif
 #endif
 
 
@@ -14971,6 +15030,7 @@ void InvertHorizontalRow16s8sTo16sBuffered(PIXEL *lowpass,  			// Row of horizon
 
 	PIXEL *highline = buffer;
 
+#if (1 && XMMOPT)
 	__m128i low1_epi16;		// Lowpass coefficients
 	__m128i low2_epi16;
 	__m128i high1_epi16;	// Current eight highpass coefficients
@@ -14987,6 +15047,7 @@ void InvertHorizontalRow16s8sTo16sBuffered(PIXEL *lowpass,  			// Row of horizon
 
 	// Two 16-bit coefficients from the previous loop iteration
 	//short remainder[2];
+#endif
 #endif
 
 	PIXEL *colptr;
@@ -15317,8 +15378,12 @@ void InvertHorizontalRow16s8sTo16sBuffered(PIXEL *lowpass,  			// Row of horizon
 	// The fast processing loop is one column behind the actual column
 	column++;
 
+#if (1 && XMMOPT)
 	// Get the pointer to the next output value
 	colptr = (PIXEL *)outptr;
+#else
+	colptr = output;
+#endif
 
 #if _UNALIGNED
 	// The last two output points have already been stored
@@ -15430,6 +15495,7 @@ void InvertHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coe
 	int post_column = last_column - (last_column % column_step);
 	int column;
 
+#if (1 && XMMOPT)
 	__m128i low1_epi16;		// Lowpass coefficients
 	__m128i low2_epi16;
 	__m128i high1_epi16;	// Current eight highpass coefficients
@@ -15438,6 +15504,7 @@ void InvertHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coe
 	// The fast loop merges values from different phases to allow aligned stores
 	__m128i *outptr = (__m128i *)&output[0];
 	__m128i half_epi16 = _mm_set1_epi16(4);
+#endif
 
 	PIXEL *colptr;
 
@@ -15696,8 +15763,12 @@ void InvertHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coe
 	// The fast processing loop is one column behind the actual column
 	column++;
 
+#if (1 && XMMOPT)
 	// Get the pointer to the next output value
 	colptr = (PIXEL *)outptr;
+#else
+	colptr = output;
+#endif
 
 	// Store the last two output points produced by the loop
 	*(colptr++) = SATURATE(even);
@@ -15798,7 +15869,9 @@ void BypassHorizontalRow16s(PIXEL *lowpass,  			// Row of horizontal lowpass coe
 	int post_column = last_column - (last_column % column_step);
 	int column;
 
+#if (1 && XMMOPT)
 	__m128i low_epi16;		// Lowpass coefficients
+#endif
 
 	// The fast loop merges values from different phases to allow aligned stores
 	PIXEL *colptr = &output[0];
@@ -15867,10 +15940,12 @@ void InvertHorizontalRow8sBuffered(PIXEL8S *lowpass_data,			// Row of horizontal
 	int post_column = last_column - (last_column % column_step);
 	int column;
 
+#if (1 && XMMOPT)
 	__m128i low1_epi16;		// Lower eight lowpass coefficients
 	__m128i low2_epi16;		// Upper eight lowpass coefficients
 	__m128i high1_epi16;	// Lower eight highpass coefficients
 	__m128i high2_epi16;	// Upper eight highpass coefficients
+#endif
 
 	PIXEL *lowline = buffer;
 	PIXEL *highline = buffer + width;
@@ -15878,12 +15953,14 @@ void InvertHorizontalRow8sBuffered(PIXEL8S *lowpass_data,			// Row of horizontal
 	// Some calculations can extend past the true length of the row
 	//int row_length = ALIGN16(width);
 
+#if (1 && XMMOPT)
 #if _UNALIGNED
 	// The fast loop computes output points starting at the third column
 	__m128i *outptr = (__m128i *)&output[2];
 #else
 	// The fast loop merges values from different phases to allow aligned stores
 	__m128i *outptr = (__m128i *)&output[0];
+#endif
 #endif
 
 	// Two 16-bit coefficients from the previous loop iteration
@@ -16140,8 +16217,12 @@ void InvertHorizontalRow8sBuffered(PIXEL8S *lowpass_data,			// Row of horizontal
 	// The fast processing loop is one column behind the actual column
 	column++;
 
+#if (1 && XMMOPT)
 	// Get the pointer to the next output value
 	colptr = (PIXEL *)outptr;
+#else
+	colptr = output;
+#endif
 
 #if _UNALIGNED
 	// The last two output points have already been stored
@@ -16245,9 +16326,11 @@ void InvertHorizontalRowDuplicated16s(PIXEL *lowpass,				// Row of horizontal lo
 	int post_column = last_column - (last_column % column_step);
 	int column;
 
+#if (1 && XMMOPT)
 	__m128i low1_epi16;		// Lowpass coefficients
 	__m128i low2_epi16;
 	__m128i *outptr = (__m128i *)&output[0];
+#endif
 
 	PIXEL *colptr;
 
@@ -16331,8 +16414,12 @@ void InvertHorizontalRowDuplicated16s(PIXEL *lowpass,				// Row of horizontal lo
 
 #endif
 
+#if (1 && XMMOPT)
 	// Get the pointer to the next output value
 	colptr = (PIXEL *)outptr;
+#else
+	colptr = output;
+#endif
 
 	// Process the rest of the columns up to the last column in the row
 	for (; column < last_column; column++)
@@ -21879,6 +21966,7 @@ void InvertHorizontalStripRGB16sToPackedYUV8u(PIXEL *lowpass_band[],	// Horizont
 		int32_t odd = 0;
 
 
+#if (1 && XMMOPT)
 		__m128i rounding1_pi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_pi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -21906,6 +21994,7 @@ void InvertHorizontalStripRGB16sToPackedYUV8u(PIXEL *lowpass_band[],	// Horizont
 			rounding1_pi16 = _mm_adds_epi16(rounding1_pi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_pi16 = _mm_adds_epi16(rounding2_pi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 
 
@@ -23264,8 +23353,10 @@ InvertHorizontalStripYUV16sToPackedRGB32(HorizontalFilterParams)			// Target pix
 		int32_t even = 0;
 		int32_t odd = 0;
 
+#if (1 && XMMOPT)
 		__m128i rounding1_epi16 = _mm_set1_epi16(0);	// for 6 bit matm
 		__m128i rounding2_epi16 = _mm_set1_epi16(0);	// for 6 bit matm
+#endif
 
 		int chroma_column;
 

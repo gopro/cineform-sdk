@@ -32,7 +32,6 @@
 #include <memory.h>
 #include <assert.h>
 #include <limits.h>
-#include <emmintrin.h>
 #include <math.h>
 #if __APPLE__
 #include <dlfcn.h>

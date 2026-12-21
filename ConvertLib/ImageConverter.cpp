@@ -39,7 +39,7 @@
 #define XMMOPT (1 && _XMMOPT)		// Use SIMD instructions in this module
 #endif
 
-#if XMMOPT
+#if (defined(_M_IX86) || defined(_M_X64) || defined(__i386__) || defined(__x86_64__)) && (!defined(_XMMOPT) || _XMMOPT)
 #include <emmintrin.h>				// Include support for SSE2 intrinsics
 #endif
 
@@ -2777,6 +2777,7 @@ void CImageConverterRGBToNV12::Convert8bitRGBAToNV12(uint8_t *src_row_ptr, uint8
 // Converts a row of RGBA pixels to NV12
 void CImageConverterRGBToNV12::Convert8bitRGBAToNV12_SSE2(uint8_t *src_row_ptr, uint8_t *src_row_ptr_next, uint8_t *dst_luma_row_ptr, uint8_t *dst_luma_row_ptr_next, uint8_t *dst_chroma_row_ptr, uint32_t pixWidth)
 {
+#if (defined(_M_IX86) || defined(_M_X64) || defined(__i386__) || defined(__x86_64__)) && (!defined(_XMMOPT) || _XMMOPT)
 	uint8_t *luma_ptr, *luma_ptr_next, *chroma_ptr, *src_ptr, *src_ptr_next;
 
 	__m128i bThisRowFront128, bNextRowFront128, gThisRowFront128, gNextRowFront128, rThisRowFront128, rNextRowFront128,
@@ -3083,6 +3084,9 @@ void CImageConverterRGBToNV12::Convert8bitRGBAToNV12_SSE2(uint8_t *src_row_ptr, 
 			*(chroma_ptr++) = VOut;
 		}
 	}
+#else
+	Convert8bitRGBAToNV12(src_row_ptr, src_row_ptr_next, dst_luma_row_ptr, dst_luma_row_ptr_next, dst_chroma_row_ptr, pixWidth);
+#endif
 }
 
 // Convert a bitmap of 8Bit pixels to NV12

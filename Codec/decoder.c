@@ -60,7 +60,9 @@
 
 #include <stdio.h>
 #include <assert.h>
+#if _XMMOPT
 #include <emmintrin.h>			// Intel aligned alloc and free
+#endif
 
 #include "dump.h"
 #include "decoder.h"
@@ -3112,6 +3114,35 @@ static int lanczos[256] =
 };
 
 
+#if !(1 && XMMOPT)
+static __inline int16_t cfhd_mulhi_epi16(int16_t a, int16_t b)
+{
+	return (int16_t)(((int32_t)a * (int32_t)b) >> 16);
+}
+static __inline int16_t cfhd_adds_epi16(int16_t a, int16_t b)
+{
+	int32_t s = (int32_t)a + (int32_t)b;
+	if (s > 32767) return 32767;
+	if (s < -32768) return -32768;
+	return (int16_t)s;
+}
+static __inline uint16_t cfhd_subs_epu16(uint16_t a, uint16_t b)
+{
+	return (a > b) ? (uint16_t)(a - b) : 0;
+}
+static __inline uint16_t cfhd_lanczos_clamp_shift(int16_t a, int16_t b, int16_t c, int16_t d,
+												  int16_t g0, int16_t g1, int16_t g2, int16_t g3,
+												  int16_t limit_bias, int shift_out)
+{
+	int16_t o = cfhd_mulhi_epi16(a, g0);
+	o = cfhd_adds_epi16(o, cfhd_mulhi_epi16(b, g1));
+	o = cfhd_adds_epi16(o, cfhd_mulhi_epi16(c, g2));
+	o = cfhd_adds_epi16(o, cfhd_mulhi_epi16(d, g3));
+	o = cfhd_adds_epi16(o, limit_bias);
+	return (uint16_t)(cfhd_subs_epu16((uint16_t)o, (uint16_t)limit_bias) << shift_out);
+}
+#endif
+
 void RGB48VerticalShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned short *buffer,
 						int widthbytes, int height, int pitch, float offset,
 						float zoom)
@@ -3123,8 +3154,10 @@ void RGB48VerticalShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned sh
 	//int spitch = pitch/2;
 	int neg = 0,step;
 
+#if (1 && XMMOPT)
 	__m128i lA,lB,lC,lD,gA,gB,gC,gD,o128,t1;
 	__m128i *lineA, *lineB, *lineC, *lineD, *outline128;
+#endif
 
 	offset = -offset;
 
@@ -3215,6 +3248,7 @@ void RGB48VerticalShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned sh
 
 			if(t)
 			{
+#if (1 && XMMOPT)
 				__m128i half;
 
 				gA = _mm_set1_epi16(gains[0]);
@@ -3417,6 +3451,73 @@ void RGB48VerticalShiftZoom(DECODER *decoder, unsigned short *RGB48, unsigned sh
 					}
 					break;
 				}
+#else
+				{
+					int16_t g0 = (int16_t)gains[0];
+					int16_t g1 = (int16_t)gains[1];
+					int16_t g2 = (int16_t)gains[2];
+					int16_t g3 = (int16_t)gains[3];
+					int count16 = widthbytes >> 1;
+
+					switch(decoder->StereoBufferFormat)
+					{
+					case DECODED_FORMAT_W13A:
+					case DECODED_FORMAT_WP13:
+						{
+							uint16_t *out16 = (uint16_t *)dst;
+							const uint16_t *a = (const uint16_t *)scanline[0];
+							const uint16_t *b = (const uint16_t *)scanline[1];
+							const uint16_t *c = (const uint16_t *)scanline[2];
+							const uint16_t *d = (const uint16_t *)scanline[3];
+							for (x = 0; x < count16; x++)
+							{
+								out16[x] = cfhd_lanczos_clamp_shift(
+									(int16_t)a[x], (int16_t)b[x], (int16_t)c[x], (int16_t)d[x],
+									g0, g1, g2, g3, 0x7fff - 0x3fff, 1);
+							}
+						}
+						break;
+					case DECODED_FORMAT_RG64:
+					case DECODED_FORMAT_RG48:
+						{
+							uint16_t *out16 = (uint16_t *)dst;
+							const uint16_t *a = (const uint16_t *)scanline[0];
+							const uint16_t *b = (const uint16_t *)scanline[1];
+							const uint16_t *c = (const uint16_t *)scanline[2];
+							const uint16_t *d = (const uint16_t *)scanline[3];
+							for (x = 0; x < count16; x++)
+							{
+								out16[x] = cfhd_lanczos_clamp_shift(
+									(int16_t)(a[x] >> 3), (int16_t)(b[x] >> 3),
+									(int16_t)(c[x] >> 3), (int16_t)(d[x] >> 3),
+									g0, g1, g2, g3, 0x7fff - 0x0fff, 4);
+							}
+						}
+						break;
+					case DECODED_FORMAT_RGB32:
+					case DECODED_FORMAT_RGB24:
+					case DECODED_FORMAT_YUYV:
+						{
+							uint8_t *out8 = (uint8_t *)dst;
+							const uint8_t *a = (const uint8_t *)scanline[0];
+							const uint8_t *b = (const uint8_t *)scanline[1];
+							const uint8_t *c = (const uint8_t *)scanline[2];
+							const uint8_t *d = (const uint8_t *)scanline[3];
+							for (x = 0; x < widthbytes; x++)
+							{
+								uint16_t v = cfhd_lanczos_clamp_shift(
+									(int16_t)((uint16_t)a[x] << 5),
+									(int16_t)((uint16_t)b[x] << 5),
+									(int16_t)((uint16_t)c[x] << 5),
+									(int16_t)((uint16_t)d[x] << 5),
+									g0, g1, g2, g3, 0x7fff - 0x0fff, 4);
+								out8[x] = (uint8_t)(v >> 8);
+							}
+						}
+						break;
+					}
+				}
+#endif
 			}
 			else
 			{
@@ -3465,7 +3566,9 @@ void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigne
 	//int spitch = pitch/2;
 	int neg = 0,step;
 
+#if (1 && XMMOPT)
 	__m128i lA,lB,lC,lD,gA,gB,gC,gD,o128,t1;
+#endif
 	uint8_t *lineAPos, *lineBPos, *lineCPos, *lineDPos;
 	uint8_t *outlinePos8;
 	uint16_t *outlinePos16;
@@ -3567,11 +3670,12 @@ void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigne
 
 			if(t)
 			{
+#if (1 && XMMOPT)
 				gA = _mm_set1_epi16(gains[0]);
 				gB = _mm_set1_epi16(gains[1]);
 				gC = _mm_set1_epi16(gains[2]);
 				gD = _mm_set1_epi16(gains[3]);
-
+#endif
 				outlinePos8 = (uint8_t *)dst;
 				outlinePos16 = (uint16_t *)dst;
 
@@ -3583,6 +3687,7 @@ void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigne
 				switch(decoder->StereoBufferFormat)
 				{
 				case DECODED_FORMAT_W13A:
+#if (1 && XMMOPT)
 					lA =  _mm_loadu_si128((__m128i *)lineAPos);	lineAPos+=8;
 					lB =  _mm_loadu_si128((__m128i *)lineBPos);	lineBPos+=8;
 					lC =  _mm_loadu_si128((__m128i *)lineCPos);	lineCPos+=8;
@@ -3610,9 +3715,22 @@ void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigne
 					outlinePos16[2] = _mm_extract_epi16(o128, 2);
 					outlinePos16[3] = _mm_extract_epi16(o128, 3);
 					outlinePos16+=4;
+#else
+					{
+						const uint16_t *a = (const uint16_t *)lineAPos;
+						const uint16_t *b = (const uint16_t *)lineBPos;
+						const uint16_t *c = (const uint16_t *)lineCPos;
+						const uint16_t *d = (const uint16_t *)lineDPos;
+						for (i = 0; i < 4; i++)
+							outlinePos16[i] = cfhd_lanczos_clamp_shift((int16_t)a[i], (int16_t)b[i], (int16_t)c[i], (int16_t)d[i],
+								(int16_t)gains[0], (int16_t)gains[1], (int16_t)gains[2], (int16_t)gains[3], 0x7fff - 0x3fff, 1);
+						outlinePos16 += 4;
+					}
+#endif
 					break;
 
 				case DECODED_FORMAT_WP13:
+#if (1 && XMMOPT)
 					lA =  _mm_loadu_si128((__m128i *)lineAPos);	lineAPos+=6;
 					lB =  _mm_loadu_si128((__m128i *)lineBPos);	lineBPos+=6;
 					lC =  _mm_loadu_si128((__m128i *)lineCPos);	lineCPos+=6;
@@ -3639,9 +3757,22 @@ void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigne
 					outlinePos16[1] = _mm_extract_epi16(o128, 1);
 					outlinePos16[2] = _mm_extract_epi16(o128, 2);
 					outlinePos16+=3;
+#else
+					{
+						const uint16_t *a = (const uint16_t *)lineAPos;
+						const uint16_t *b = (const uint16_t *)lineBPos;
+						const uint16_t *c = (const uint16_t *)lineCPos;
+						const uint16_t *d = (const uint16_t *)lineDPos;
+						for (i = 0; i < 3; i++)
+							outlinePos16[i] = cfhd_lanczos_clamp_shift((int16_t)a[i], (int16_t)b[i], (int16_t)c[i], (int16_t)d[i],
+								(int16_t)gains[0], (int16_t)gains[1], (int16_t)gains[2], (int16_t)gains[3], 0x7fff - 0x3fff, 1);
+						outlinePos16 += 3;
+					}
+#endif
 					break;
 
 				case DECODED_FORMAT_RG64:
+#if (1 && XMMOPT)
 					lA =  _mm_loadu_si128((__m128i *)lineAPos);	lineAPos+=8;
 					lB =  _mm_loadu_si128((__m128i *)lineBPos);	lineBPos+=8;
 					lC =  _mm_loadu_si128((__m128i *)lineCPos);	lineCPos+=8;
@@ -3675,9 +3806,22 @@ void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigne
 					outlinePos16[2] = _mm_extract_epi16(o128, 2);
 					outlinePos16[3] = _mm_extract_epi16(o128, 3);
 					outlinePos16+=4;
+#else
+					{
+						const uint16_t *a = (const uint16_t *)lineAPos;
+						const uint16_t *b = (const uint16_t *)lineBPos;
+						const uint16_t *c = (const uint16_t *)lineCPos;
+						const uint16_t *d = (const uint16_t *)lineDPos;
+						for (i = 0; i < 4; i++)
+							outlinePos16[i] = cfhd_lanczos_clamp_shift((int16_t)(a[i] >> 3), (int16_t)(b[i] >> 3), (int16_t)(c[i] >> 3), (int16_t)(d[i] >> 3),
+								(int16_t)gains[0], (int16_t)gains[1], (int16_t)gains[2], (int16_t)gains[3], 0x7fff - 0x0fff, 4);
+						outlinePos16 += 4;
+					}
+#endif
 					break;
 
 				case DECODED_FORMAT_RG48:
+#if (1 && XMMOPT)
 					lA =  _mm_loadu_si128((__m128i *)lineAPos);	lineAPos+=6;
 					lB =  _mm_loadu_si128((__m128i *)lineBPos);	lineBPos+=6;
 					lC =  _mm_loadu_si128((__m128i *)lineCPos);	lineCPos+=6;
@@ -3710,10 +3854,23 @@ void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigne
 					outlinePos16[1] = _mm_extract_epi16(o128, 1);
 					outlinePos16[2] = _mm_extract_epi16(o128, 2);
 					outlinePos16+=3;
+#else
+					{
+						const uint16_t *a = (const uint16_t *)lineAPos;
+						const uint16_t *b = (const uint16_t *)lineBPos;
+						const uint16_t *c = (const uint16_t *)lineCPos;
+						const uint16_t *d = (const uint16_t *)lineDPos;
+						for (i = 0; i < 3; i++)
+							outlinePos16[i] = cfhd_lanczos_clamp_shift((int16_t)(a[i] >> 3), (int16_t)(b[i] >> 3), (int16_t)(c[i] >> 3), (int16_t)(d[i] >> 3),
+								(int16_t)gains[0], (int16_t)gains[1], (int16_t)gains[2], (int16_t)gains[3], 0x7fff - 0x0fff, 4);
+						outlinePos16 += 3;
+					}
+#endif
 					break;
 
 				case DECODED_FORMAT_RGB32:
 				case DECODED_FORMAT_YUYV:
+#if (1 && XMMOPT)
 					lA =  _mm_loadu_si128((__m128i *)lineAPos);	lineAPos+=4;
 					lA = _mm_unpackhi_epi8 (_mm_setzero_si128(), lA);
 					lB =  _mm_loadu_si128((__m128i *)lineBPos);	lineBPos+=4;
@@ -3748,6 +3905,20 @@ void RGB48VerticalShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigne
 					outlinePos8[2] = _mm_extract_epi16(o128, 2);
 					outlinePos8[3] = _mm_extract_epi16(o128, 3);
 					outlinePos8+=4;
+#else
+					for (i = 0; i < 4; i++)
+					{
+						uint16_t v = cfhd_lanczos_clamp_shift(
+							(int16_t)((uint16_t)lineAPos[i] << 5),
+							(int16_t)((uint16_t)lineBPos[i] << 5),
+							(int16_t)((uint16_t)lineCPos[i] << 5),
+							(int16_t)((uint16_t)lineDPos[i] << 5),
+							(int16_t)gains[0], (int16_t)gains[1], (int16_t)gains[2], (int16_t)gains[3],
+							0x7fff - 0x0fff, 0);
+						outlinePos8[i] = (uint8_t)(v >> 4);
+					}
+					outlinePos8 += 4;
+#endif
 					break;
 
 				case DECODED_FORMAT_RGB24:
@@ -3855,8 +4026,10 @@ void RGB48VerticalShift(DECODER *decoder, unsigned short *RGB48, unsigned short 
 	int origwidthbytes = widthbytes;
 	int origwidthextra;
 
+#if (1 && XMMOPT)
 	__m128i lA, lB, lC, lD, gA, gB, gC, gD, o128, t1;
 	__m128i *lineA, *lineB, *lineC, *lineD, *outline128;
+#endif
 
 //	offset = -offset;
 
@@ -3894,10 +4067,12 @@ void RGB48VerticalShift(DECODER *decoder, unsigned short *RGB48, unsigned short 
 		gainA = gains[tablepos][3];
 	}
 
+#if (1 && XMMOPT)
 	gA = _mm_set1_epi16(gainA);
 	gB = _mm_set1_epi16(gainB);
 	gC = _mm_set1_epi16(gainC);
 	gD = _mm_set1_epi16(gainD);
+#endif
 
 
 	switch(decoder->StereoBufferFormat)
@@ -3968,6 +4143,7 @@ void RGB48VerticalShift(DECODER *decoder, unsigned short *RGB48, unsigned short 
 				ptr += (height-y-1)*spitch;
 			else
 				ptr += y*spitch;
+#if (1 && XMMOPT)
 			outline128 = (__m128i *)ptr;
 
 			lineA = (__m128i *)scanline[0];
@@ -4176,6 +4352,76 @@ void RGB48VerticalShift(DECODER *decoder, unsigned short *RGB48, unsigned short 
 					outline128++;
 				}
 			}
+#else
+			{
+				int16_t g0 = (int16_t)gainA;
+				int16_t g1 = (int16_t)gainB;
+				int16_t g2 = (int16_t)gainC;
+				int16_t g3 = (int16_t)gainD;
+
+				switch(decoder->StereoBufferFormat)
+				{
+				case DECODED_FORMAT_W13A:
+				case DECODED_FORMAT_WP13:
+					{
+						uint16_t *out16 = (uint16_t *)ptr;
+						const uint16_t *a = (const uint16_t *)scanline[0];
+						const uint16_t *b = (const uint16_t *)scanline[1];
+						const uint16_t *c = (const uint16_t *)scanline[2];
+						const uint16_t *d = (const uint16_t *)scanline[3];
+						int count16 = origwidthbytes >> 1;
+						for (x = 0; x < count16; x++)
+						{
+							out16[x] = cfhd_lanczos_clamp_shift(
+								(int16_t)a[x], (int16_t)b[x], (int16_t)c[x], (int16_t)d[x],
+								g0, g1, g2, g3, 0x7fff - 0x3fff, 1);
+						}
+					}
+					break;
+				case DECODED_FORMAT_RG64:
+				case DECODED_FORMAT_RG48:
+					{
+						uint16_t *out16 = (uint16_t *)ptr;
+						const uint16_t *a = (const uint16_t *)scanline[0];
+						const uint16_t *b = (const uint16_t *)scanline[1];
+						const uint16_t *c = (const uint16_t *)scanline[2];
+						const uint16_t *d = (const uint16_t *)scanline[3];
+						int count16 = origwidthbytes >> 1;
+						for (x = 0; x < count16; x++)
+						{
+							out16[x] = cfhd_lanczos_clamp_shift(
+								(int16_t)(a[x] >> 3), (int16_t)(b[x] >> 3),
+								(int16_t)(c[x] >> 3), (int16_t)(d[x] >> 3),
+								g0, g1, g2, g3, 0x7fff - 0x0fff, 4);
+						}
+					}
+					break;
+				case DECODED_FORMAT_RGB32:
+				case DECODED_FORMAT_RGB24:
+				case DECODED_FORMAT_YUYV:
+					{
+						uint8_t *out8 = (uint8_t *)ptr;
+						const uint8_t *a = (const uint8_t *)scanline[0];
+						const uint8_t *b = (const uint8_t *)scanline[1];
+						const uint8_t *c = (const uint8_t *)scanline[2];
+						const uint8_t *d = (const uint8_t *)scanline[3];
+						for (x = 0; x < origwidthbytes; x++)
+						{
+							uint16_t v = cfhd_lanczos_clamp_shift(
+								(int16_t)((uint16_t)a[x] << 5),
+								(int16_t)((uint16_t)b[x] << 5),
+								(int16_t)((uint16_t)c[x] << 5),
+								(int16_t)((uint16_t)d[x] << 5),
+								g0, g1, g2, g3, 0x7fff - 0x0fff, 4);
+							out8[x] = (uint8_t)(v >> 8);
+						}
+					}
+					break;
+				}
+				(void)shift;
+				(void)origwidthextra;
+			}
+#endif
 
 			tline = scanline[0];
 			scanline[0] = scanline[1];
@@ -4572,8 +4818,10 @@ void RGB48HoriShiftZoomFine(DECODER *decoder, unsigned short *RGB48, unsigned sh
 	int neg = 0,shift = 0;
 	float offset = hoffset;
 
+#if (1 && XMMOPT)
 	__m128i l1,l2,l3,gA,gB,gC,gD,o128,t1,t2;
 	__m128i *line128, *outline128;
+#endif
 
 	if(flip)
 	{
@@ -5420,8 +5668,10 @@ void RGB48HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buf
 	unsigned short *scanline = (unsigned short *)buffer;
 	int neg = 0,shift = 0;
 
+#if (1 && XMMOPT)
 	__m128i l1,l2,l3,gA,gB,gC,gD,o128,t1,t2;
 	__m128i *line128, *outline128;
+#endif
 
 	if(flip)
 	{
@@ -5519,6 +5769,7 @@ void RGB48HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buf
 		}
 	}
 
+#if (1 && XMMOPT)
 	gA = _mm_set1_epi16(gainA);
 	gB = _mm_set1_epi16(gainB);
 	gC = _mm_set1_epi16(gainC);
@@ -5629,6 +5880,38 @@ void RGB48HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *buf
 		_mm_storeu_si128(outline128++, o128);
 
 	}
+#else
+	{
+		int16_t g0 = (int16_t)gainA;
+		int16_t g1 = (int16_t)gainB;
+		int16_t g2 = (int16_t)gainC;
+		int16_t g3 = (int16_t)gainD;
+		int16_t limit_bias;
+		int shift_out;
+		int count = width * 3;
+		if(decoder->StereoBufferFormat == DECODED_FORMAT_WP13)
+		{
+			shift = 0;
+			limit_bias = 0x7fff - 0x3fff;
+			shift_out = 1;
+		}
+		else
+		{
+			shift = 3;
+			limit_bias = 0x7fff - 0x0fff;
+			shift_out = 4;
+		}
+		for (x = 0; x < count; x++)
+		{
+			RGB48[x] = cfhd_lanczos_clamp_shift(
+				(int16_t)(scanline[x] >> shift),
+				(int16_t)(scanline[x + 3] >> shift),
+				(int16_t)(scanline[x + 6] >> shift),
+				(int16_t)(scanline[x + 9] >> shift),
+				g0, g1, g2, g3, limit_bias, shift_out);
+		}
+	}
+#endif
 }
 
 
@@ -5641,8 +5924,10 @@ void RGBA64HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *bu
 	unsigned short *scanline = (unsigned short *)buffer;
 	int neg = 0,shift = 0;
 
+#if (1 && XMMOPT)
 	__m128i l1,l2,l3,gA,gB,gC,gD,o128,t1,t2;
 	__m128i *line128, *outline128;
+#endif
 
 	if(flip)
 	{
@@ -5748,6 +6033,7 @@ void RGBA64HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *bu
 		}
 	}
 
+#if (1 && XMMOPT)
 	gA = _mm_set1_epi16(gainA);
 	gB = _mm_set1_epi16(gainB);
 	gC = _mm_set1_epi16(gainC);
@@ -5853,6 +6139,38 @@ void RGBA64HoriShift(DECODER *decoder, unsigned short *RGB48, unsigned short *bu
 		_mm_storeu_si128(outline128++, o128);
 
 	}
+#else
+	{
+		int16_t g0 = (int16_t)gainA;
+		int16_t g1 = (int16_t)gainB;
+		int16_t g2 = (int16_t)gainC;
+		int16_t g3 = (int16_t)gainD;
+		int16_t limit_bias;
+		int shift_out;
+		int count = width * 4;
+		if(decoder->StereoBufferFormat == DECODED_FORMAT_WP13 || decoder->StereoBufferFormat == DECODED_FORMAT_W13A)
+		{
+			shift = 0;
+			limit_bias = 0x7fff - 0x3fff;
+			shift_out = 1;
+		}
+		else
+		{
+			shift = 3;
+			limit_bias = 0x7fff - 0x0fff;
+			shift_out = 4;
+		}
+		for (x = 0; x < count; x++)
+		{
+			RGB48[x] = cfhd_lanczos_clamp_shift(
+				(int16_t)(scanline[x] >> shift),
+				(int16_t)(scanline[x + 4] >> shift),
+				(int16_t)(scanline[x + 8] >> shift),
+				(int16_t)(scanline[x + 12] >> shift),
+				g0, g1, g2, g3, limit_bias, shift_out);
+		}
+	}
+#endif
 }
 
 
@@ -5878,9 +6196,11 @@ void RGB48HoriShiftAnaglyph(DECODER *decoder, unsigned short *RGB48, unsigned sh
 	int negB = 0;
 	int shift = 0;
 
+#if (1 && XMMOPT)
 	__m128i l1,l2,l3,o128,t1,t2;
 	__m128i *line128, *outline128;
 	__m128i gA1,gB1,gC1,gD1,gA2,gB2,gC2,gD2,gA3,gB3,gC3,gD3;
+#endif
 
 	if(flipR)
 	{
@@ -6169,6 +6489,7 @@ void RGB48HoriShiftAnaglyph(DECODER *decoder, unsigned short *RGB48, unsigned sh
 	}
 
 
+#if (1 && XMMOPT)
 	gA1 = _mm_set_epi16(RgainA,GgainA,BgainA,RgainA,GgainA,BgainA,RgainA,GgainA);
 	gA2 = _mm_set_epi16(BgainA,RgainA,GgainA,BgainA,RgainA,GgainA,BgainA,RgainA);
 	gA3 = _mm_set_epi16(GgainA,BgainA,RgainA,GgainA,BgainA,RgainA,GgainA,BgainA);
@@ -6308,6 +6629,63 @@ void RGB48HoriShiftAnaglyph(DECODER *decoder, unsigned short *RGB48, unsigned sh
 		_mm_storeu_si128(outline128++, o128);
 
 	}
+#else
+	{
+		const int16_t gA_tbl[3][8] = {
+			{ (int16_t)GgainA, (int16_t)RgainA, (int16_t)BgainA, (int16_t)GgainA, (int16_t)RgainA, (int16_t)BgainA, (int16_t)GgainA, (int16_t)RgainA },
+			{ (int16_t)RgainA, (int16_t)BgainA, (int16_t)GgainA, (int16_t)RgainA, (int16_t)BgainA, (int16_t)GgainA, (int16_t)RgainA, (int16_t)BgainA },
+			{ (int16_t)BgainA, (int16_t)GgainA, (int16_t)RgainA, (int16_t)BgainA, (int16_t)GgainA, (int16_t)RgainA, (int16_t)BgainA, (int16_t)GgainA }
+		};
+		const int16_t gB_tbl[3][8] = {
+			{ (int16_t)GgainB, (int16_t)RgainB, (int16_t)BgainB, (int16_t)GgainB, (int16_t)RgainB, (int16_t)BgainB, (int16_t)GgainB, (int16_t)RgainB },
+			{ (int16_t)RgainB, (int16_t)BgainB, (int16_t)GgainB, (int16_t)RgainB, (int16_t)BgainB, (int16_t)GgainB, (int16_t)RgainB, (int16_t)BgainB },
+			{ (int16_t)BgainB, (int16_t)GgainB, (int16_t)RgainB, (int16_t)BgainB, (int16_t)GgainB, (int16_t)RgainB, (int16_t)BgainB, (int16_t)GgainB }
+		};
+		const int16_t gC_tbl[3][8] = {
+			{ (int16_t)GgainC, (int16_t)RgainC, (int16_t)BgainC, (int16_t)GgainC, (int16_t)RgainC, (int16_t)BgainC, (int16_t)GgainC, (int16_t)RgainC },
+			{ (int16_t)RgainC, (int16_t)BgainC, (int16_t)GgainC, (int16_t)RgainC, (int16_t)BgainC, (int16_t)GgainC, (int16_t)RgainC, (int16_t)BgainC },
+			{ (int16_t)BgainC, (int16_t)GgainC, (int16_t)RgainC, (int16_t)BgainC, (int16_t)GgainC, (int16_t)RgainC, (int16_t)BgainC, (int16_t)GgainC }
+		};
+		const int16_t gD_tbl[3][8] = {
+			{ (int16_t)GgainD, (int16_t)RgainD, (int16_t)BgainD, (int16_t)GgainD, (int16_t)RgainD, (int16_t)BgainD, (int16_t)GgainD, (int16_t)RgainD },
+			{ (int16_t)RgainD, (int16_t)BgainD, (int16_t)GgainD, (int16_t)RgainD, (int16_t)BgainD, (int16_t)GgainD, (int16_t)RgainD, (int16_t)BgainD },
+			{ (int16_t)BgainD, (int16_t)GgainD, (int16_t)RgainD, (int16_t)BgainD, (int16_t)GgainD, (int16_t)RgainD, (int16_t)BgainD, (int16_t)GgainD }
+		};
+		int16_t limit_bias;
+		int shift_out;
+		int count = width * 3;
+		int phase = 0;
+		if(decoder->StereoBufferFormat == DECODED_FORMAT_WP13)
+		{
+			shift = 0;
+			limit_bias = 0x7fff - 0x3fff;
+			shift_out = 1;
+		}
+		else
+		{
+			shift = 3;
+			limit_bias = 0x7fff - 0x0fff;
+			shift_out = 4;
+		}
+		for (x = 0; x < count; x += 8)
+		{
+			int i;
+			int n = (count - x < 8) ? (count - x) : 8;
+			for (i = 0; i < n; i++)
+			{
+				int idx = x + i;
+				RGB48[idx] = cfhd_lanczos_clamp_shift(
+					(int16_t)(scanline[idx] >> shift),
+					(int16_t)(scanline[idx + 3] >> shift),
+					(int16_t)(scanline[idx + 6] >> shift),
+					(int16_t)(scanline[idx + 9] >> shift),
+					gA_tbl[phase][i], gB_tbl[phase][i], gC_tbl[phase][i], gD_tbl[phase][i],
+					limit_bias, shift_out);
+			}
+			phase = (phase + 1) % 3;
+		}
+	}
+#endif
 }
 
 
@@ -15038,6 +15416,7 @@ void ReconstructSampleFrameToBuffer(DECODER *decoder, int frame, uint8_t *output
 								GD = BG + bayer_pitch/4;
 
 								// Pack the rows of Bayer components into the BYR3 pattern
+								x = 0;
 #if (1 && XMMOPT)
 								{
 
@@ -16782,7 +17161,7 @@ void ReconstructQuarterFrame(DECODER *decoder, int num_channels,
 				channelpitch[i] = 0;
 			}
 
-#if 1
+#if (1 && XMMOPT)
 			{
 				__m128i *Y = (__m128i *)channeldata[0];
 				__m128i *U = (__m128i *)channeldata[1];
@@ -16818,16 +17197,33 @@ void ReconstructQuarterFrame(DECODER *decoder, int num_channels,
 				}
 			}
 #else
-			//non SSE2
-			for(x=0;x<info->width*2;x++)
 			{
-				int val = *gptr++;
-				if(val < 0) val = 0;
-				if(val > 4095) val = 4095;
-				val <<= 4;
-				*src++ = val;
+				int16_t *Y = (int16_t *)channeldata[0];
+				int16_t *U = (int16_t *)channeldata[1];
+				int16_t *V = (int16_t *)channeldata[2];
+				int x;
+				for(x=0;x<info->width;x++)
+				{
+					int val = Y[x];
+					if(val < 0) val = 0;
+					if(val > 4095) val = 4095;
+					Y[x] = (int16_t)(val << 4);
+				}
+				for(x=0;x<info->width/2;x++)
+				{
+					int val = U[x];
+					if(val < 0) val = 0;
+					if(val > 4095) val = 4095;
+					U[x] = (int16_t)(val << 4);
+				}
+				for(x=0;x<info->width/2;x++)
+				{
+					int val = V[x];
+					if(val < 0) val = 0;
+					if(val > 4095) val = 4095;
+					V[x] = (int16_t)(val << 4);
+				}
 			}
-			src = scanline2;
 #endif
 
 			Row16uQuarter2OutputFormat(decoder, &info2, 0, output_row_ptr, output_pitch,

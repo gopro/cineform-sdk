@@ -26,7 +26,11 @@
 #include <stdint.h>
 #include <math.h>
 #include <assert.h>
+#include "config.h"
+#define XMMOPT (1 && _XMMOPT)
+#if _XMMOPT
 #include <emmintrin.h>		// SSE2 intrinsics
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -38,7 +42,9 @@
 #else
 #include <sys/stat.h>		// for _mkdir()
 #include <unistd.h>			// for usleep()
+#if _XMMOPT
 #include <xmmintrin.h>
+#endif
 #endif
 
 #include "../Common/AVIExtendedHeader.h"
@@ -1358,6 +1364,16 @@ void FastSharpeningBlurHinplaceWP13(int width, int16_t *sptr, float sharpness, i
 
 
 
+#if !(1 && XMMOPT)
+static inline short cfhd_f32q16_to_s16(float s)
+{
+	int32_t v = ((int32_t)lrintf(s)) >> 16;
+	if (v > 32767) return 32767;
+	if (v < -32768) return -32768;
+	return (short)v;
+}
+#endif
+
 void FastSharpeningBlurVWP13(short *Aptr,
 						 short *Bptr,
 						 short *Cptr,
@@ -1372,8 +1388,10 @@ void FastSharpeningBlurVWP13(short *Aptr,
 						 int channel_blend_type)
 {
 	int i=0,taps=1;
+#if (1 && XMMOPT)
 	__m128i zero_epi16;
 	__m128 a,b,c;
+#endif
 
 	int FIRsize = 5;
 	float af,bf,cf;
@@ -1491,13 +1509,13 @@ void FastSharpeningBlurVWP13(short *Aptr,
 		case 9:
 			{
 				int pixels8 = (pixels*3) & 0xfff8;
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-
 				short *A2ptr = Aptr - (pitch>>1)*2;
 				short *A1ptr = Aptr - (pitch>>1);
 				short *E1ptr = Eptr + (pitch>>1);
 				short *E2ptr = Eptr + (pitch>>1)*2;
+#if (1 && XMMOPT)
+				a = _mm_set1_ps(af);
+				b = _mm_set1_ps(bf);
 
 				zero_epi16 = _mm_set1_epi16(0);
 
@@ -1616,17 +1634,32 @@ void FastSharpeningBlurVWP13(short *Aptr,
 
 					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 				}
+#else
+				for (i = 0; i < pixels8; i++)
+				{
+					float s = (float)((uint32_t)(uint16_t)A2ptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)A1ptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Aptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Bptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Dptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E1ptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E2ptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
+#endif
 			}
 			break;
 
 		case 7:
 			{
 				int pixels8 = (pixels*3) & 0xfff8;
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-
 				short *A1ptr = Aptr - (pitch>>1);
 				short *E1ptr = Eptr + (pitch>>1);
+#if (1 && XMMOPT)
+				a = _mm_set1_ps(af);
+				b = _mm_set1_ps(bf);
 
 				zero_epi16 = _mm_set1_epi16(0);
 
@@ -1725,12 +1758,25 @@ void FastSharpeningBlurVWP13(short *Aptr,
 
 					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 				}
+#else
+				for (i = 0; i < pixels8; i++)
+				{
+					float s = (float)((uint32_t)(uint16_t)A1ptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Aptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Bptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Dptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E1ptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
+#endif
 			}
 			break;
 		case 5:
 			{
 				int pixels8 = (pixels*3) & 0xfff8;
-
+#if (1 && XMMOPT)
 				a = _mm_set1_ps(af);
 				b = _mm_set1_ps(bf);
 				c = _mm_set1_ps(cf);
@@ -1813,6 +1859,17 @@ void FastSharpeningBlurVWP13(short *Aptr,
 
 					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 				}
+#else
+				for (i = 0; i < pixels8; i++)
+				{
+					float s = (float)((uint32_t)(uint16_t)Aptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Bptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+						+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
+#endif
 			}
 			break;
 		}
@@ -1874,6 +1931,7 @@ void FastSharpeningBlurVWP13(short *Aptr,
 			}
 
 			
+#if (1 && XMMOPT)
 			a = _mm_set1_ps(af);
 			b = _mm_set1_ps(bf);
 			c = _mm_set1_ps(cf);
@@ -1998,6 +2056,17 @@ void FastSharpeningBlurVWP13(short *Aptr,
 
 				_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 			}
+#else
+			for (i = 0; i < pixels8; i++)
+			{
+				float s = (float)((uint32_t)(uint16_t)Aptr[i] << 16) * af
+					+ (float)((uint32_t)(uint16_t)Bptr[i] << 16) * bf
+					+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+					+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * bf
+					+ (float)((uint32_t)(uint16_t)Eptr[i] << 16) * af;
+				output[i] = cfhd_f32q16_to_s16(s);
+			}
+#endif
 		}
 		else if(taps == 3)
 		{
@@ -2049,6 +2118,7 @@ void FastSharpeningBlurVWP13(short *Aptr,
 			}
 
 			
+#if (1 && XMMOPT)
 			a = _mm_set1_ps(af);
 			c = _mm_set1_ps(cf);
 
@@ -2111,6 +2181,15 @@ void FastSharpeningBlurVWP13(short *Aptr,
 
 				_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 			}
+#else
+			for (i = 0; i < pixels8; i++)
+			{
+				float s = (float)((uint32_t)(uint16_t)Bptr[i] << 16) * af
+					+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+					+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * af;
+				output[i] = cfhd_f32q16_to_s16(s);
+			}
+#endif
 		}
 		else
 		{
@@ -2135,10 +2214,12 @@ void FastSharpeningBlurVW13A(short *Aptr,
 						 int channel_blend_type)
 {
 	int i=0,taps=1;
+#if (1 && XMMOPT)
 	__m128i zero_epi16;
 	__m128 a,b,c;
 	__m128i maskA_epi16 = _mm_set_epi16((short)-1,0,0,0, (short)-1,0,0,0);
 	__m128i maskRGB_epi16 = _mm_set1_epi16((short)-1);
+#endif
 
 	float af,bf,cf;
 	int FIRsize = 5;
@@ -2146,7 +2227,9 @@ void FastSharpeningBlurVW13A(short *Aptr,
 	float diff = sharpness * 5.0f - (float)((int)(sharpness * 5.0f));
 	float adiff = 1.0f - diff;
 
+#if (1 && XMMOPT)
 	maskRGB_epi16 = _mm_sub_epi16 (maskRGB_epi16, maskA_epi16);
+#endif
 	
 	switch(resolution)
 	{
@@ -2255,13 +2338,13 @@ void FastSharpeningBlurVW13A(short *Aptr,
 		{
 		case 9:
 			{
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-
 				short *A2ptr = Aptr - (pitch>>1)*2;
 				short *A1ptr = Aptr - (pitch>>1);
 				short *E1ptr = Eptr + (pitch>>1);
 				short *E2ptr = Eptr + (pitch>>1)*2;
+#if (1 && XMMOPT)
+				a = _mm_set1_ps(af);
+				b = _mm_set1_ps(bf);
 
 				zero_epi16 = _mm_set1_epi16(0);
 
@@ -2380,16 +2463,31 @@ void FastSharpeningBlurVW13A(short *Aptr,
 
 					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 				}
+#else
+				for (i = 0; i < pixels*4; i++)
+				{
+					float s = (float)((uint32_t)(uint16_t)A2ptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)A1ptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Aptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Bptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Dptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E1ptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E2ptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
+#endif
 			}
 			break;
 
 		case 7:
 			{
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-
 				short *A1ptr = Aptr - (pitch>>1);
 				short *E1ptr = Eptr + (pitch>>1);
+#if (1 && XMMOPT)
+				a = _mm_set1_ps(af);
+				b = _mm_set1_ps(bf);
 
 				zero_epi16 = _mm_set1_epi16(0);
 
@@ -2488,10 +2586,24 @@ void FastSharpeningBlurVW13A(short *Aptr,
 
 					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 				}
+#else
+				for (i = 0; i < pixels*4; i++)
+				{
+					float s = (float)((uint32_t)(uint16_t)A1ptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Aptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Bptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Dptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E1ptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
+#endif
 			}
 			break;
 		case 5:
 			{
+#if (1 && XMMOPT)
 				a = _mm_set1_ps(af);
 				b = _mm_set1_ps(bf);
 				c = _mm_set1_ps(cf);
@@ -2574,6 +2686,17 @@ void FastSharpeningBlurVW13A(short *Aptr,
 
 					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 				}
+#else
+				for (i = 0; i < pixels*4; i++)
+				{
+					float s = (float)((uint32_t)(uint16_t)Aptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Bptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+						+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
+#endif
 			}
 			break;
 		}
@@ -2633,6 +2756,7 @@ void FastSharpeningBlurVW13A(short *Aptr,
 			}
 
 			
+#if (1 && XMMOPT)
 			a = _mm_set1_ps(af);
 			b = _mm_set1_ps(bf);
 			c = _mm_set1_ps(cf);
@@ -2737,6 +2861,22 @@ void FastSharpeningBlurVW13A(short *Aptr,
 
 				_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 			}
+#else
+			for (i = 0; i < pixels*4; i++)
+			{
+				if ((i & 3) == 3)
+					output[i] = Cptr[i];
+				else
+				{
+					float s = (float)((uint32_t)(uint16_t)Aptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Bptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+						+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
+			}
+#endif
 		}
 		else if(taps == 3)
 		{
@@ -2785,6 +2925,7 @@ void FastSharpeningBlurVW13A(short *Aptr,
 			}
 
 			
+#if (1 && XMMOPT)
 			a = _mm_set1_ps(af);
 			c = _mm_set1_ps(cf);
 
@@ -2856,6 +2997,20 @@ void FastSharpeningBlurVW13A(short *Aptr,
 
 				_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
 			}
+#else
+			for (i = 0; i < pixels*4; i++)
+			{
+				if ((i & 3) == 3)
+					output[i] = Cptr[i];
+				else
+				{
+					float s = (float)((uint32_t)(uint16_t)Bptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+						+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
+			}
+#endif
 		}
 		else
 		{
@@ -4670,6 +4825,8 @@ void ColorDifference2Bayer(int width,
 	GD = BG + bayer_pitch/4;
 
 
+	x = 0;
+#if (1 && XMMOPT)
 	__m128i gggggggg,ggggggg1,ggggggg2,rgrgrgrg,bgbgbgbg,gdgdgdgd;
 	__m128i rrrrrrrr,bbbbbbbb;
 	__m128i mid8192 = _mm_set1_epi16(8192);
@@ -4679,8 +4836,6 @@ void ColorDifference2Bayer(int width,
 	__m128i overflowprotectRGB_epi16 = _mm_set1_epi16(0x7fff-0x3fff);
 	int sse2width = width & 0xfff8;
 
-
-	x = 0;
 	for(; x<sse2width; x+=8) //TODO SSE version
 	{
 		gggggggg = _mm_loadu_si128((__m128i *)G); G+=8;
@@ -4751,6 +4906,7 @@ void ColorDifference2Bayer(int width,
 			break;
 		}
 	}
+#endif
 
 	for(; x<width; x++)
 	{

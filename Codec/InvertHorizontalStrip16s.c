@@ -32,8 +32,9 @@
 #include <assert.h>
 #include <math.h>
 #include <limits.h>
-#include <mmintrin.h>		// MMX intrinsics
+#if _XMMOPT
 #include <emmintrin.h>		// SSE2 intrinsics
+#endif
 
 #include "spatial.h"
 #include "filter.h"			// Declarations of filter routines
@@ -127,16 +128,19 @@ void InvertHorizontalStrip16s(PIXEL *lowpass_band,	// Horizontal lowpass coeffic
 	// Process each row of the strip
 	for (row = 0; row < height; row++)
 	{
+#if (1 && XMMOPT)
 		__m128i low1_epi16;		// Lowpass coefficients
 		__m128i low2_epi16;
 		__m128i high1_epi16;	// Highpass coefficients
 		__m128i high2_epi16;
+#endif
 
 		PIXEL *colptr;
 
 		int32_t even;
 		int32_t odd;
 
+#if (1 && XMMOPT)
 #if _UNALIGNED
 		// The fast loop computes output points starting at the third column
 		__m128i *outptr = (__m128i *)&output[2];
@@ -146,6 +150,7 @@ void InvertHorizontalStrip16s(PIXEL *lowpass_band,	// Horizontal lowpass coeffic
 
 		// Two 16-bit coefficients from the previous loop iteration
 		//short remainder[2];
+#endif
 #endif
 		// Start processing at the beginning of the row
 		int column = 0;
@@ -437,8 +442,12 @@ void InvertHorizontalStrip16s(PIXEL *lowpass_band,	// Horizontal lowpass coeffic
 		// The fast processing loop is one column behind the actual column
 		column++;
 
+#if (1 && XMMOPT)
 		// Get the pointer to the next output value
 		colptr = (PIXEL *)outptr;
+#else
+		colptr = output;
+#endif
 
 #if _UNALIGNED
 		// The last two output points have already been stored
@@ -564,18 +573,21 @@ void InvertHorizontalStrip16s10bitLimit(PIXEL *lowpass_band,	// Horizontal lowpa
 	// Process each row of the strip
 	for (row = 0; row < height; row++)
 	{
+#if (1 && XMMOPT)
 		__m128i low1_epi16;		// Lowpass coefficients
 		__m128i low2_epi16;
 		__m128i high1_epi16;	// Highpass coefficients
 		__m128i high2_epi16;
 
 		__m128i overflowprotect_epi16 = _mm_set1_epi16(0x7fff-2047);
+#endif
 
 		PIXEL *colptr;
 
 		int32_t even;
 		int32_t odd;
 
+#if (1 && XMMOPT)
 #if _UNALIGNED
 		// The fast loop computes output points starting at the third column
 		__m128i *outptr = (__m128i *)&output[2];
@@ -585,6 +597,7 @@ void InvertHorizontalStrip16s10bitLimit(PIXEL *lowpass_band,	// Horizontal lowpa
 
 		// Two 16-bit coefficients from the previous loop iteration
 		//short remainder[2];
+#endif
 #endif
 		// Start processing at the beginning of the row
 		int column = 0;
@@ -884,8 +897,12 @@ void InvertHorizontalStrip16s10bitLimit(PIXEL *lowpass_band,	// Horizontal lowpa
 		// The fast processing loop is one column behind the actual column
 		column++;
 
+#if (1 && XMMOPT)
 		// Get the pointer to the next output value
 		colptr = (PIXEL *)outptr;
+#else
+		colptr = output;
+#endif
 
 #if _UNALIGNED
 		// The last two output points have already been stored
@@ -1034,16 +1051,19 @@ void InvertHorizontalStripDescale16s(PIXEL *lowpass_band, int lowpass_pitch,
 	// Process each row of the strip
 	for (row = 0; row < height; row++)
 	{
+#if (1 && XMMOPT)
 		__m128i low1_epi16;		// Lowpass coefficients
 		__m128i low2_epi16;
 		__m128i high1_epi16;	// Highpass coefficients
 		__m128i high2_epi16;
+#endif
 
 		PIXEL *colptr;
 
 		int32_t even;
 		int32_t odd;
 
+#if (1 && XMMOPT)
 #if _UNALIGNED
 		// The fast loop computes output points starting at the third column
 		__m128i *outptr = (__m128i *)&output[2];
@@ -1053,6 +1073,7 @@ void InvertHorizontalStripDescale16s(PIXEL *lowpass_band, int lowpass_pitch,
 
 		// Two 16-bit coefficients from the previous loop iteration
 		//short remainder[2];
+#endif
 #endif
 		// Start processing at the beginning of the row
 		int column = 0;
@@ -1355,8 +1376,12 @@ void InvertHorizontalStripDescale16s(PIXEL *lowpass_band, int lowpass_pitch,
 		// The fast processing loop is one column behind the actual column
 		column++;
 
+#if (1 && XMMOPT)
 		// Get the pointer to the next output value
 		colptr = (PIXEL *)outptr;
+#else
+		colptr = output;
+#endif
 
 #if _UNALIGNED
 		// The last two output points have already been stored
@@ -1497,16 +1522,19 @@ void InvertHorizontalStrip1x16s(PIXEL *lowpass_band, int lowpass_pitch,
 	// Process each row of the strip
 	for (row = 0; row < height; row++)
 	{
+#if (1 && XMMOPT)
 		__m128i low1_epi16;		// Lowpass coefficients
 		__m128i low2_epi16;
 		__m128i high1_epi16;	// Highpass coefficients
 		__m128i high2_epi16;
+#endif
 
 		PIXEL *colptr;
 
 		int32_t even;
 		int32_t odd;
 
+#if (1 && XMMOPT)
 #if _UNALIGNED
 		// The fast loop computes output points starting at the third column
 		__m128i *outptr = (__m128i *)&output[2];
@@ -1516,6 +1544,7 @@ void InvertHorizontalStrip1x16s(PIXEL *lowpass_band, int lowpass_pitch,
 
 		// Two 16-bit coefficients from the previous loop iteration
 		//short remainder[2];
+#endif
 #endif
 		// Start processing at the beginning of the row
 		int column = 0;
@@ -1807,8 +1836,12 @@ void InvertHorizontalStrip1x16s(PIXEL *lowpass_band, int lowpass_pitch,
 		// The fast processing loop is one column behind the actual column
 		column++;
 
+#if (1 && XMMOPT)
 		// Get the pointer to the next output value
 		colptr = (PIXEL *)outptr;
+#else
+		colptr = output;
+#endif
 
 #if _UNALIGNED
 		// The last two output points have already been stored
@@ -2262,16 +2295,19 @@ void InvertHorizontalStripPrescaled16s(PIXEL *lowpass_band,		// Horizontal lowpa
 	// Process each row of the strip
 	for (row = 0; row < height; row++)
 	{
+#if (1 && XMMOPT)
 		__m128i low1_epi16;		// Lowpass coefficients
 		__m128i low2_epi16;
 		__m128i high1_epi16;	// Highpass coefficients
 		__m128i high2_epi16;
+#endif
 
 		PIXEL *colptr;
 
 		int32_t even;
 		int32_t odd;
 
+#if (1 && XMMOPT)
 #if _UNALIGNED
 		// The fast loop computes output points starting at the third column
 		__m128i *outptr = (__m128i *)&output[2];
@@ -2281,6 +2317,7 @@ void InvertHorizontalStripPrescaled16s(PIXEL *lowpass_band,		// Horizontal lowpa
 
 		// Two 16-bit coefficients from the previous loop iteration
 		//short remainder[2];
+#endif
 #endif
 		// Start processing at the beginning of the row
 		int column = 0;
@@ -2556,8 +2593,12 @@ void InvertHorizontalStripPrescaled16s(PIXEL *lowpass_band,		// Horizontal lowpa
 		// The fast processing loop is one column behind the actual column
 		column++;
 
+#if (1 && XMMOPT)
 		// Get the pointer to the next output value
 		colptr = (PIXEL *)outptr;
+#else
+		colptr = output;
+#endif
 
 #if _UNALIGNED
 		// The last two output points have already been stored
@@ -2763,6 +2804,7 @@ void InvertHorizontalStrip16sToYUYV(PIXEL *lowpass_band[],	// Horizontal lowpass
 
 		int chroma_column;
 
+#if (1 && XMMOPT)
 		__m128i rounding1_pi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_pi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -2790,6 +2832,7 @@ void InvertHorizontalStrip16sToYUYV(PIXEL *lowpass_band[],	// Horizontal lowpass
 			rounding1_pi16 = _mm_adds_epi16(rounding1_pi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_pi16 = _mm_adds_epi16(rounding2_pi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 		// Apply the even reconstruction filter to the lowpass band
 		even += 11 * y_lowpass_ptr[column + 0];
@@ -4015,6 +4058,7 @@ void InvertHorizontalStrip16sToUYVY(PIXEL *lowpass_band[],	// Horizontal lowpass
 
 		int chroma_column;
 
+#if (1 && XMMOPT)
 		__m128i rounding1_pi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_pi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -4042,6 +4086,7 @@ void InvertHorizontalStrip16sToUYVY(PIXEL *lowpass_band[],	// Horizontal lowpass
 			rounding1_pi16 = _mm_adds_epi16(rounding1_pi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_pi16 = _mm_adds_epi16(rounding2_pi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 		// Apply the even reconstruction filter to the lowpass band
 		even += 11 * y_lowpass_ptr[column + 0];
@@ -5781,6 +5826,7 @@ void InvertHorizontalStrip16sToBayerYUV(HorizontalFilterParams)
 		int32_t even = 0;
 		int32_t odd = 0;
 
+#if (1 && XMMOPT)
 		__m128i rounding1_epi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_epi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -5808,6 +5854,7 @@ void InvertHorizontalStrip16sToBayerYUV(HorizontalFilterParams)
 			rounding1_epi16 = _mm_adds_epi16(rounding1_epi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_epi16 = _mm_adds_epi16(rounding2_epi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 
 
@@ -7461,6 +7508,7 @@ void InvertHorizontalStrip16sRGB2YUV(HorizontalFilterParams)
 		int32_t odd = 0;
 
 
+#if (1 && XMMOPT)
 		__m128i rounding1_pi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_pi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -7488,6 +7536,7 @@ void InvertHorizontalStrip16sRGB2YUV(HorizontalFilterParams)
 			rounding1_pi16 = _mm_adds_epi16(rounding1_pi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_pi16 = _mm_adds_epi16(rounding2_pi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 
 
@@ -9077,6 +9126,7 @@ void InvertHorizontalStrip16sRGBA2YUVA(HorizontalFilterParams)
 		int32_t odd = 0;
 
 
+#if (1 && XMMOPT)
 		__m128i rounding1_pi16 = _mm_set1_epi16(0); // for 6bit matm
 		__m128i rounding2_pi16 = _mm_set1_epi16(0); // for 6bit matm
 
@@ -9104,6 +9154,7 @@ void InvertHorizontalStrip16sRGBA2YUVA(HorizontalFilterParams)
 			rounding1_pi16 = _mm_adds_epi16(rounding1_pi16, _mm_set1_epi16(10*mask/32)); //DAN20090601
 			rounding2_pi16 = _mm_adds_epi16(rounding2_pi16, _mm_set1_epi16(10*mask/32));
 		}
+#endif
 
 
 
@@ -15505,6 +15556,7 @@ void InvertHorizontalStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pitch,
 	// Process each row of the strip
 	for (row = 0; row < height; row++)
 	{
+#if (1 && XMMOPT)
 		__m128i low1_epi16;		// Lowpass coefficients
 		__m128i low2_epi16;
 		__m128i high1_epi16;	// Highpass coefficients
@@ -15523,19 +15575,21 @@ void InvertHorizontalStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pitch,
 
 		__m128i protection_epi16 = _mm_set1_epi16(protection);
 
-		PIXEL16U *colptr;
-
 		int low1;
+
+		// The prolog to the fast loop computes output points starting at the first column
+		__m128i *outptr = (__m128i *)&output[0];
+#endif
+
+		PIXEL16U *colptr;
 
 		int32_t even;
 		int32_t odd;
 
-		// The prolog to the fast loop computes output points starting at the first column
-		__m128i *outptr = (__m128i *)&output[0];
-
 		// Start processing at the beginning of the row
 		int column = 0;
 
+#if (1 && XMMOPT)
 		// Load the first eight lowpass coefficients
 		//low1_epi16 = *((__m128i *)&lowpass[column]);
 		low1_epi16 = _mm_load_si128((__m128i *)&lowpass[0]);
@@ -15543,6 +15597,7 @@ void InvertHorizontalStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pitch,
 		// Load the first eight highpass coefficients
 		//high1_epi16 = *((__m128i *)&highpass[column]);
 		high1_epi16 = _mm_load_si128((__m128i *)&highpass[0]);
+#endif
 
 		// Process the first two output points with special filters for the left border
 		even = 0;
@@ -15593,6 +15648,7 @@ void InvertHorizontalStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pitch,
 		// Save the even and odd output values for use in the prolog to the fast loop
 
 
+#if (1 && XMMOPT)
 		// Must have enough coefficients to use the fast loop
 		if (fast_loop_width <= width)
 		{
@@ -15803,6 +15859,12 @@ void InvertHorizontalStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pitch,
 		// Have processed only seven columns because the last column is bad
 		column += 7;
 		colptr += (2 * 7);
+#else
+		colptr = output;
+		*(colptr++) = (PIXEL16U)(even << scale_shift);
+		*(colptr++) = (PIXEL16U)(odd << scale_shift);
+		column = 1;
+#endif
 
 		// Process the rest of the columns up to the last column in the row
 		for (; column < last_column; column++)
@@ -15926,8 +15988,9 @@ void InvertHorizontalBypassStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pit
 	for (row = 0; row < height; row++)
 	{	
 		PIXEL16U *colptr = output;
-		__m128i low_epi16;
 		int column = 0;
+#if (1 && XMMOPT)
+		__m128i low_epi16;
 		int width8 = (width>>3)<<3;
 		__m128i protection_epi16 = _mm_set1_epi16(protection);
 		// Process the rest of the columns up to the last column in the row
@@ -15959,6 +16022,16 @@ void InvertHorizontalBypassStrip16sToRow16u(PIXEL *lowpass_band, int lowpass_pit
 		{
 			colptr[column] = lowpass[column] << scale_shift;
 		}
+#else
+		for (; column < width; column++)
+		{
+			int32_t v = (int32_t)lowpass[column] + protection;
+			if (v > 32767) v = 32767;
+			v -= protection;
+			if (v < 0) v = 0;
+			colptr[column] = (PIXEL16U)(v << scale_shift);
+		}
+#endif
 
 		// Advance to the next row of coefficients and output values
 		lowpass += lowpass_pitch;

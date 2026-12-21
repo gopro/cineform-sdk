@@ -40,7 +40,6 @@
 
 #include <stdio.h>
 #include <assert.h>
-#include <emmintrin.h>			// Intel aligned alloc and free
 
 #include "config.h"
 #include "dump.h"

@@ -39,7 +39,6 @@
 #include <memory.h>
 #include <assert.h>
 #include <limits.h>
-#include <emmintrin.h>
 
 #include "image.h"
 //#include "ipp.h"		// Use Intel Performance Primitives

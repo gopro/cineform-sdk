@@ -31,7 +31,9 @@
 
 #include <assert.h>
 #include <limits.h>
+#if _XMMOPT
 #include <emmintrin.h>		// SSE2 intrinsics
+#endif
 
 #include "temporal.h"
 #include "filter.h"			// Declarations of filter routines
@@ -91,6 +93,9 @@ void FilterTemporal(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
 	// Process a pair of rows from each field
 	for (row = 0; row < roi.height; row++)
 	{
+		column = 0;
+
+#if (1 && XMMOPT)
 		__m128i *input1_ptr = (__m128i *)field1;
 		__m128i *input2_ptr = (__m128i *)field2;
 		__m128i *low_ptr = (__m128i *)lowpass;
@@ -101,10 +106,6 @@ void FilterTemporal(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
 
 		__m128i input1_epi16;
 		__m128i input2_epi16;
-
-		column = 0;
-
-#if (1 && XMMOPT)
 
 		// Check that the pointers to the groups of pixels are properly aligned
 		assert(ISALIGNED16(input1_ptr));
@@ -310,6 +311,7 @@ void FilterTemporal16s(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
 	// Process a pair of rows from each field
 	for (row = 0; row < roi.height; row++)
 	{
+#if (1 && XMMOPT)
 		__m128i *input1_ptr = (__m128i *)field1;
 		__m128i *input2_ptr = (__m128i *)field2;
 		__m128i *low_ptr = (__m128i *)lowpass;
@@ -333,6 +335,17 @@ void FilterTemporal16s(PIXEL *field1, int pitch1, PIXEL *field2, int pitch2,
 			_mm_store_si128(low_ptr++, _mm_adds_epi16(input1_epi16, input2_epi16));
 			_mm_store_si128(high_ptr++, _mm_subs_epi16(input2_epi16, input1_epi16));
 		}
+#else
+		for (column = 0; column < roi.width; column++)
+		{
+			int value1 = field1[column];
+			int value2 = field2[column];
+			int sum = value1 + value2;
+			int diff = value2 - value1;
+			lowpass[column] = SATURATE(sum);
+			highpass[column] = SATURATE(diff);
+		}
+#endif
 
 		// Advance to the next input and output rows
 		field1 += pitch1;
@@ -2126,6 +2139,9 @@ void InvertTemporal16s(PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int h
 	// Process a pair of rows from each field
 	for (row = 0; row < roi.height; row++)
 	{
+		column = 0;
+
+#if (1 && XMMOPT)
 		__m128i *lowpass_ptr = (__m128i *)lowpass;
 		__m128i *highpass_ptr = (__m128i *)highpass;
 		__m128i *even_ptr = (__m128i *)field1;
@@ -2182,6 +2198,7 @@ void InvertTemporal16s(PIXEL *lowpass, int lowpass_pitch, PIXEL *highpass, int h
 			odd_epi16 = _mm_srai_epi16(odd_epi16, 1);
 			_mm_store_si128(odd_ptr++, odd_epi16);
 		}
+#endif
 
 		// Handle end of row processing for the remaining columns
 		highrow = (PIXEL8S *)highpass;
@@ -2277,7 +2294,7 @@ void FilterInterlaced(PIXEL *frame, int frame_pitch,
 	// Process each pair of even and odd rows
 	for (row = 0; row < roi.height; row += 2)
 	{
-#if 1
+#if (1 && XMMOPT)
 		__m128i *evenptr = (__m128i *)frame;
 		__m128i *oddptr = (__m128i *)(frame + frame_pitch);
 		__m128i *lowptr = (__m128i *)lowpass;
@@ -6593,6 +6610,9 @@ void InvertTemporal16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int lowp
 	// Process a pair of rows from each field
 	for (row = 0; row < roi.height; row++)
 	{
+		column = 0;
+
+#if (1 && XMMOPT)
 		__m128i *lowpass_ptr = (__m128i *)lowpass;
 		__m128i *highpass_ptr = (__m128i *)highpass;
 		__m128i *even_ptr = (__m128i *)field1;
@@ -6658,6 +6678,7 @@ void InvertTemporal16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int lowp
 			odd_epi16 = _mm_srai_epi16(odd_epi16, 1);
 			_mm_store_si128(odd_ptr++, odd_epi16);
 		}
+#endif
 
 		// Handle end of row processing for the remaining columns
 		for (; column < roi.width; column++) {
@@ -7026,10 +7047,12 @@ void InvertTemporalQuant16s8sTo16s(PIXEL *lowpass, int lowpass_quantization, int
 	// Process a pair of rows from each field
 	for (row = 0; row < roi.height; row++)
 	{
+#if (1 && XMMOPT)
 		__m128i *lowpass_ptr = (__m128i *)lowpass;
 		__m128i *highpass_ptr = (__m128i *)highline;
 		__m128i *even_ptr = (__m128i *)field1;
 		__m128i *odd_ptr = (__m128i *)field2;
+#endif
 
 		// Undo quantization for one highpass row
 		DequantizeBandRow(highpass, width, highpass_quantization, highline);

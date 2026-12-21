@@ -34,7 +34,6 @@
 #include <assert.h>
 #include <memory.h>
 
-#include <emmintrin.h>
 
 #include "dump.h"
 #include "encoder.h"

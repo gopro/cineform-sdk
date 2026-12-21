@@ -24,7 +24,9 @@
 #include <string.h>
 #include <assert.h>
 #include <math.h>
+#if _XMMOPT
 #include <emmintrin.h>		// SSE2 intrinsics
+#endif
 #include "config.h"
 #include "frame.h"
 #include "wavelet.h"
@@ -119,7 +121,9 @@ typedef union
              short     s16[8];
     unsigned char      u8[16];
              char      s8[16];
+#if XMMOPT
     __m128i            m128;
+#endif
 } m128i;
 
 
@@ -1699,6 +1703,7 @@ void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *fr
 		uint8_t *line1 = &byr1_row_ptr[row * pitch];
 		uint8_t *line2 = line1 + (pitch>>1);
 
+#if (1 && XMMOPT)
 		__m128i *line1ptr_epi16 = (__m128i *)line1;
 		__m128i *line2ptr_epi16 = (__m128i *)line2;
 		__m128i *gptr_epi16 = (__m128i *)g_row_ptr;
@@ -2178,6 +2183,37 @@ void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *fr
 				break;
 
 		}
+#else
+		for (x = 0; x < width; x++)
+		{
+			int r, g1, g2, b, g;
+			switch (bayer_format)
+			{
+			case BAYER_FORMAT_RED_GRN:
+			default:
+				r  = line1[2 * x];     g1 = line1[2 * x + 1];
+				g2 = line2[2 * x];     b  = line2[2 * x + 1];
+				break;
+			case BAYER_FORMAT_GRN_RED:
+				g1 = line1[2 * x];     r  = line1[2 * x + 1];
+				b  = line2[2 * x];     g2 = line2[2 * x + 1];
+				break;
+			case BAYER_FORMAT_BLU_GRN:
+				b  = line1[2 * x];     g1 = line1[2 * x + 1];
+				g2 = line2[2 * x];     r  = line2[2 * x + 1];
+				break;
+			case BAYER_FORMAT_GRN_BLU:
+				g1 = line1[2 * x];     b  = line1[2 * x + 1];
+				r  = line2[2 * x];     g2 = line2[2 * x + 1];
+				break;
+			}
+			g = g1 + g2;
+			g_row_ptr[x]     = (PIXEL)((g << 1) + 1);
+			rg_row_ptr[x]    = (PIXEL)((r << 1) - g + 512);
+			bg_row_ptr[x]    = (PIXEL)((b << 1) - g + 512);
+			gdiff_row_ptr[x] = (PIXEL)((g1 - g2 + 256) << 1);
+		}
+#endif
 
 		// Advance to the next rows in the input and output images
 		g_row_ptr += byr1_pitch;// - width;
@@ -2375,6 +2411,7 @@ void ConvertBYR2ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 		PIXEL *line1 = &byr2_row_ptr[row * pitch/2];
 		PIXEL *line2 = line1 + (pitch>>2);
 
+#if (1 && XMMOPT)
 		__m128i *line1ptr_epi16 = (__m128i *)line1;
 		__m128i *line2ptr_epi16 = (__m128i *)line2;
 		__m128i *gptr_epi16 = (__m128i *)g_row_ptr;
@@ -2521,6 +2558,20 @@ void ConvertBYR2ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 			*gdiff_row_ptr++ = (g1-g2+1024)>>1;
 			*/
 		}
+#else
+		for (x = 0; x < width; x++)
+		{
+			int g1 = (uint16_t)line1[2 * x + 1] >> 2;
+			int r  = (uint16_t)line1[2 * x + 0] >> 2;
+			int g2 = (uint16_t)line2[2 * x + 0] >> 2;
+			int b  = (uint16_t)line2[2 * x + 1] >> 2;
+			int g  = (g1 + g2) >> 1;
+			g_row_ptr[x]     = (PIXEL)g;
+			rg_row_ptr[x]    = (PIXEL)(((r - g) >> 1) + 512);
+			bg_row_ptr[x]    = (PIXEL)(((b - g) >> 1) + 512);
+			gdiff_row_ptr[x] = (PIXEL)((g1 - g2 + 1024) >> 1);
+		}
+#endif
 
 		// Advance to the next rows in the input and output images
 		g_row_ptr += byr1_pitch;// - width;
@@ -2591,6 +2642,7 @@ int ConvertPackedToRawBayer16(int width, int height, uint32_t *uncompressed_chun
 		outN += srcwidth * 4;
 
 		{
+#if (1 && XMMOPT)
 			__m128i g1_epi16;
 			__m128i g2_epi16;
 			__m128i g3_epi16;
@@ -2691,6 +2743,15 @@ int ConvertPackedToRawBayer16(int width, int height, uint32_t *uncompressed_chun
 					_mm_store_si128(dbg_epi16++, bg);
 					_mm_store_si128(ddg_epi16++, dg);
 				}
+#else
+			for (x = 0; x < srcwidth * 4; x++)
+			{
+				tptr[x] = (PIXEL16U)(((uint16_t)outB[x] << 4) | ((outN[x >> 1] >> ((x & 1) << 2)) & 0x0f));
+			}
+			if (width == srcwidth)
+			{
+				x = 0;
+#endif
 
 				for(; x<srcwidth; x++)
 				{
@@ -2751,6 +2812,7 @@ int ConvertPackedToBYR2(int width, int height, uint32_t *uncompressed_chunk, uin
 		outN += width * 4;
 
 		{
+#if (1 && XMMOPT)
 			__m128i gA1_epi16;
 			__m128i gA2_epi16;
 			__m128i gA3_epi16;
@@ -2984,6 +3046,29 @@ int ConvertPackedToBYR2(int width, int height, uint32_t *uncompressed_chunk, uin
 				_mm_store_si128(dstGB_epi16++, _mm_unpacklo_epi16(gB4_epi16, b4_epi16));
 				_mm_store_si128(dstGB_epi16++, _mm_unpackhi_epi16(gB4_epi16, b4_epi16));
 			}
+#else
+			{
+				const uint8_t *Br  = outB;
+				const uint8_t *BgA = outB + width;
+				const uint8_t *BgB = outB + width * 2;
+				const uint8_t *Bb  = outB + width * 3;
+				const uint8_t *Nr  = outN;
+				const uint8_t *NgA = outN + (width >> 1);
+				const uint8_t *NgB = outN + width;
+				const uint8_t *Nb  = outN + width + (width >> 1);
+				for (x = 0; x < width; x++)
+				{
+					uint16_t rv  = (uint16_t)(((uint16_t)Br[x]  << 4) | ((Nr[x >> 1]  >> ((x & 1) << 2)) & 0x0f));
+					uint16_t gAv = (uint16_t)(((uint16_t)BgA[x] << 4) | ((NgA[x >> 1] >> ((x & 1) << 2)) & 0x0f));
+					uint16_t gBv = (uint16_t)(((uint16_t)BgB[x] << 4) | ((NgB[x >> 1] >> ((x & 1) << 2)) & 0x0f));
+					uint16_t bv  = (uint16_t)(((uint16_t)Bb[x]  << 4) | ((Nb[x >> 1]  >> ((x & 1) << 2)) & 0x0f));
+					dptrRG[2 * x + 0] = (PIXEL16U)(rv  << 4);
+					dptrRG[2 * x + 1] = (PIXEL16U)(gAv << 4);
+					dptrGB[2 * x + 0] = (PIXEL16U)(gBv << 4);
+					dptrGB[2 * x + 1] = (PIXEL16U)(bv  << 4);
+				}
+			}
+#endif
 		}
 
 		if(curve)
@@ -3022,6 +3107,7 @@ int ConvertPackedToBYR3(int width, int height, uint32_t *uncompressed_chunk, uin
 		outN += width * 4;
 
 		{
+#if (1 && XMMOPT)
 			__m128i g1_epi16;
 			__m128i g2_epi16;
 			__m128i g3_epi16;
@@ -3086,6 +3172,13 @@ int ConvertPackedToBYR3(int width, int height, uint32_t *uncompressed_chunk, uin
 				_mm_store_si128(dst_epi16++, g3_epi16);
 				_mm_store_si128(dst_epi16++, g4_epi16);
 			}
+#else
+			for (x = 0; x < width * 4; x++)
+			{
+				uint16_t v = (uint16_t)(((uint16_t)outB[x] << 4) | ((outN[x >> 1] >> ((x & 1) << 2)) & 0x0f));
+				dptr[x] = (PIXEL16U)(v >> 2);
+			}
+#endif
 		}
 	}
 
@@ -3110,7 +3203,7 @@ int ConvertBYR3ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 		outN = outB;
 		outN += width * 4;
 
-#if 1
+#if (1 && XMMOPT)
 		{
 			__m128i g1_epi16;
 			__m128i g2_epi16;
@@ -3176,6 +3269,7 @@ int ConvertBYR3ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 #else
 		for(x=0; x<width * 4; x+=32) //R, G1,G2, B
 		{
+			uint16_t g1[32];
 			int xx;
 			for(xx=0;xx<32;xx++)
 			{
@@ -3392,7 +3486,7 @@ int ConvertBYR4ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 		outNG2 = outNG1 + (width>>1);
 		outNB = outNG2 + (width>>1);
 
-#if 1
+#if (1 && XMMOPT)
 		{
 			__m128i rg_epi16;
 			__m128i gb_epi16;
@@ -4449,6 +4543,7 @@ int ConvertBYR4ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 #else
 		for(x=0; x<width; x+=8) //R,G1,R,G1... G2,B,G2,B...
 		{
+			uint16_t r[8], g1[8], g2[8], b[8];
 			int xx;
 			/*for(xx=0;xx<8;xx++)
 			{
@@ -4740,7 +4835,7 @@ void ConvertBYR3ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 		line2b = line2a + (pitch>>3);
 
 		{
-
+#if (1 && XMMOPT)
 			__m128i *line1aptr_epi16 = (__m128i *)line1a;
 			__m128i *line2aptr_epi16 = (__m128i *)line2a;
 			__m128i *line1bptr_epi16 = (__m128i *)line1b;
@@ -4792,6 +4887,20 @@ void ConvertBYR3ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 				_mm_store_si128(gdiffptr_epi16++, gdiff_epi16);
 
 			}
+#else
+			for (x = 0; x < width; x++)
+			{
+				PIXEL r  = line1a[x];
+				PIXEL g1 = line1b[x];
+				PIXEL g2 = line2a[x];
+				PIXEL b  = line2b[x];
+				PIXEL g  = (g1 + g2) >> 1;
+				g_row_ptr[x]     = g;
+				rg_row_ptr[x]    = ((r - g) >> 1) + 512;
+				bg_row_ptr[x]    = ((b - g) >> 1) + 512;
+				gdiff_row_ptr[x] = (g1 - g2 + 1024) >> 1;
+			}
+#endif
 		}
 
 		// Advance to the next rows in the input and output images
@@ -5535,6 +5644,7 @@ void ConvertBYR5ToFrame16s(int bayer_format, uint8_t *uncompressed_chunk, int pi
 			outN += srcwidth * 4;
 
 			{
+#if (1 && XMMOPT)
 				__m128i g1_epi16;
 				__m128i g2_epi16;
 				__m128i g3_epi16;
@@ -5666,6 +5776,15 @@ void ConvertBYR5ToFrame16s(int bayer_format, uint8_t *uncompressed_chunk, int pi
 						_mm_store_si128(dbg_epi16++, bg);
 						_mm_store_si128(ddg_epi16++, dg);
 					}
+#else
+				for (x = 0; x < srcwidth * 4; x++)
+				{
+					tptr[x] = (PIXEL16U)(((uint16_t)outB[x] << 4) | ((outN[x >> 1] >> ((x & 1) << 2)) & 0x0f));
+				}
+				if (width == srcwidth)
+				{
+					x = 0;
+#endif
 
 					for(; x<srcwidth; x++)
 					{
@@ -9267,6 +9386,8 @@ void ConvertLowpass16sToRGBNoIPPFast(IMAGE *images[], uint8_t *output_buffer, in
 
 		for (row = 0; row < output_height; row++)
 		{
+			column = 0;
+#if (1 && XMMOPT)
 			int column_step = 16;
 			int post_column = roi.width - (roi.width % column_step);
 			__m128i *Y_ptr = (__m128i *)Y_row;
@@ -9274,8 +9395,6 @@ void ConvertLowpass16sToRGBNoIPPFast(IMAGE *images[], uint8_t *output_buffer, in
 			__m128i *V_ptr = (__m128i *)V_row;
 			__m128i *RGBA_ptr = (__m128i *)RGBA_row;
 
-			column = 0;
-#if 1
 			// Convert the YUV422 frame back into RGB in sets of 2 pixels
 			for(; column < post_column; column += column_step)
 			{
@@ -12801,6 +12920,8 @@ void ConvertQuickTimeBGRAToFrame16s(uint8_t *bgra, int pitch, FRAME *frame, uint
 
 		for(row = 0; row < display_height; row++)
 		{
+			column = 0;
+#if (defined(_M_IX86) && XMMOPT)
 			int column_step = 8;
 			int post_column = roi.width - (roi.width % column_step);
 			PIXEL8U *R_ptr = R_row;
@@ -12956,6 +13077,7 @@ void ConvertQuickTimeBGRAToFrame16s(uint8_t *bgra, int pitch, FRAME *frame, uint
 
 			// Check that the loop ended correctly
 			assert(column == post_column);
+#endif
 
 			// Process the rest of the column
 			for(; column < roi.width; column++) {
