@@ -2438,8 +2438,8 @@ void ChunkyRGB16toChunkyYUYV16(int width, int height,
 		linebufRGB = (unsigned short *)malloc(width * 6);
 		linebufYUV = (unsigned short *)malloc(width * 6);
 #else
-		linebufRGB = (unsigned short *)_mm_malloc(width*6,16);
-		linebufYUV = (unsigned short *)_mm_malloc(width*6,16);
+		linebufRGB = (unsigned short *)MEMORY_ALIGNED_ALLOC(width*6,16);
+		linebufYUV = (unsigned short *)MEMORY_ALIGNED_ALLOC(width*6,16);
 #endif
 		allocatedLines = 1;
 	}
@@ -2467,9 +2467,9 @@ void ChunkyRGB16toChunkyYUYV16(int width, int height,
 			free(linebufYUV);
 #else
 		if (linebufRGB)
-			_mm_free(linebufRGB);
+			MEMORY_ALIGNED_FREE(linebufRGB);
 		if (linebufYUV)
-			_mm_free(linebufYUV);
+			MEMORY_ALIGNED_FREE(linebufYUV);
 #endif
 	}
 }
@@ -2503,8 +2503,8 @@ void ChunkyYUYV16toChunkyRGB16(int width, int height,
 		linebufRGB = (unsigned short *)malloc(width * 6);
 		linebufYUV = (unsigned short *)malloc(width * 6);
 #else
-		linebufRGB = (unsigned short *)_mm_malloc(width*6,16);
-		linebufYUV = (unsigned short *)_mm_malloc(width*6,16);
+		linebufRGB = (unsigned short *)MEMORY_ALIGNED_ALLOC(width*6,16);
+		linebufYUV = (unsigned short *)MEMORY_ALIGNED_ALLOC(width*6,16);
 #endif
 		allocatedLines = 1;
 	}
@@ -2529,9 +2529,9 @@ void ChunkyYUYV16toChunkyRGB16(int width, int height,
 			free(linebufYUV);
 #else
 		if (linebufRGB)
-			_mm_free(linebufRGB);
+			MEMORY_ALIGNED_FREE(linebufRGB);
 		if (linebufYUV)
-			_mm_free(linebufYUV);
+			MEMORY_ALIGNED_FREE(linebufYUV);
 #endif
 	}
 }

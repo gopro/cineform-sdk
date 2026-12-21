@@ -25,6 +25,7 @@
 *
 */
 #pragma once
+#include "../Common/cfhd_port.h"		// aligned allocation
 
 // Forward reference
 //class IAllocator;
@@ -117,7 +118,7 @@ private:
   #ifdef __APPLE__
 		return malloc(size);
   #else
-		return _mm_malloc(size, alignment);
+		return cfhd_aligned_alloc(size, alignment);
   #endif
 #else
         int     memerror;
@@ -145,7 +146,7 @@ private:
 #if __APPLE__
 		free(block);
 #else
-		_mm_free(block);
+		cfhd_aligned_free(block);
 #endif
 	}
 

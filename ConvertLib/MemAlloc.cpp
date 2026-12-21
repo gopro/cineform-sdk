@@ -21,6 +21,7 @@
 
 #include "StdAfx.h"
 #include "MemAlloc.h"
+#include "../Common/cfhd_port.h"		// aligned allocation
 
 void *CMemAlloc::Alloc(size_t size)
 {
@@ -30,7 +31,7 @@ void *CMemAlloc::Alloc(size_t size)
   #ifdef __APPLE__
 	void *block = malloc(size);
   #else
-	void *block = _mm_malloc(size, m_alignment);
+	void *block = cfhd_aligned_alloc(size, m_alignment);
   #endif
 #endif
 
@@ -54,7 +55,7 @@ void CMemAlloc::Free(void *block)
   #ifdef __APPLE__
 	free(block);
   #else
-	_mm_free(block);
+	cfhd_aligned_free(block);
   #endif	 
 #endif
 

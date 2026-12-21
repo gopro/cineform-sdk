@@ -9519,8 +9519,8 @@ void InvertTemporalQuant16s(PIXEL *lowpass, int lowpass_quantization, int lowpas
 
 #if (1 && PREFETCH)
 			// Prefetch input data that may be used in the near future
-			_mm_prefetch((const char *)lowpass_ptr + prefetch_offset, _MM_HINT_T2);
-			_mm_prefetch((const char *)highpass_ptr + prefetch_offset, _MM_HINT_T2);
+			cfhd_prefetch_t2((const char *)lowpass_ptr + prefetch_offset);
+			cfhd_prefetch_t2((const char *)highpass_ptr + prefetch_offset);
 #endif
 
 			/***** First phase of the loop *****/
@@ -10349,8 +10349,8 @@ void InvertTemporalQuarterRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *even, P
 
 #if (0 && PREFETCH)
 		// Prefetch input data that may be used in the near future
-		_mm_prefetch((const char *)low_ptr + prefetch_offset, _MM_HINT_T2);
-		_mm_prefetch((const char *)high_ptr + prefetch_offset, _MM_HINT_T2);
+		cfhd_prefetch_t2((const char *)low_ptr + prefetch_offset);
+		cfhd_prefetch_t2((const char *)high_ptr + prefetch_offset);
 #endif
 
 		/***** First phase of the loop *****/
@@ -10594,8 +10594,8 @@ void InvertTemporalQuarterEvenRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *out
 
 #if (0 && PREFETCH)
 		// Prefetch input data that may be used in the near future
-		_mm_prefetch((const char *)low_ptr + prefetch_offset, _MM_HINT_T2);
-		_mm_prefetch((const char *)high_ptr + prefetch_offset, _MM_HINT_T2);
+		cfhd_prefetch_t2((const char *)low_ptr + prefetch_offset);
+		cfhd_prefetch_t2((const char *)high_ptr + prefetch_offset);
 #endif
 
 		/***** First phase of the loop *****/
@@ -10804,8 +10804,8 @@ void InvertTemporalQuarterEvenRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *out
 
 #if (0 && PREFETCH)
 		// Prefetch input data that may be used in the near future
-		_mm_prefetch((const char *)low_ptr + prefetch_offset, _MM_HINT_T2);
-		_mm_prefetch((const char *)high_ptr + prefetch_offset, _MM_HINT_T2);
+		cfhd_prefetch_t2((const char *)low_ptr + prefetch_offset);
+		cfhd_prefetch_t2((const char *)high_ptr + prefetch_offset);
 #endif
 
 		/***** First phase of the loop *****/
@@ -11023,8 +11023,8 @@ void InvertTemporalQuarterOddRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *outp
 
 #if (0 && PREFETCH)
 		// Prefetch input data that may be used in the near future
-		_mm_prefetch((const char *)low_ptr + prefetch_offset, _MM_HINT_T2);
-		_mm_prefetch((const char *)high_ptr + prefetch_offset, _MM_HINT_T2);
+		cfhd_prefetch_t2((const char *)low_ptr + prefetch_offset);
+		cfhd_prefetch_t2((const char *)high_ptr + prefetch_offset);
 #endif
 
 		/***** First phase of the loop *****/
@@ -11233,8 +11233,8 @@ void InvertTemporalQuarterOddRow16s(PIXEL *lowpass, PIXEL *highpass, PIXEL *outp
 
 #if (0 && PREFETCH)
 		// Prefetch input data that may be used in the near future
-		_mm_prefetch((const char *)low_ptr + prefetch_offset, _MM_HINT_T2);
-		_mm_prefetch((const char *)high_ptr + prefetch_offset, _MM_HINT_T2);
+		cfhd_prefetch_t2((const char *)low_ptr + prefetch_offset);
+		cfhd_prefetch_t2((const char *)high_ptr + prefetch_offset);
 #endif
 
 		/***** First phase of the loop *****/

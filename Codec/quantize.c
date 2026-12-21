@@ -2585,7 +2585,7 @@ void DequantizeBandRow(PIXEL8S *input, int width, int quantization, PIXEL *outpu
 	assert(ISALIGNED16(output));
 
 	// Prefetch rows that may be used in the near future
-	//_mm_prefetch(block_address + prefetch_offset, _MM_HINT_T2);
+	//cfhd_prefetch_t2(block_address + prefetch_offset);
 
 #if (1 && XMMOPT)
 
@@ -2611,7 +2611,7 @@ void DequantizeBandRow(PIXEL8S *input, int width, int quantization, PIXEL *outpu
 		// Prefetch input data that may be used in the near future
 		//if (ISALIGNED(input_ptr, prefetch_size))
 		{
-			_mm_prefetch((const char *)input_ptr + prefetch_offset, _MM_HINT_T2);
+			cfhd_prefetch_t2((const char *)input_ptr + prefetch_offset);
 		}
 #endif
 
@@ -2749,7 +2749,7 @@ void DequantizeBandRow16s(PIXEL *input, int width, int quantization, PIXEL *outp
 	assert(ISALIGNED16(output));
 
 	// Prefetch rows that may be used in the near future
-	//_mm_prefetch(block_address + prefetch_offset, _MM_HINT_T2);
+	//cfhd_prefetch_t2(block_address + prefetch_offset);
 
 #if (1 && XMMOPT)
 
@@ -2775,7 +2775,7 @@ void DequantizeBandRow16s(PIXEL *input, int width, int quantization, PIXEL *outp
 		// Prefetch input data that may be used in the near future
 		//if (ISALIGNED(input_ptr, prefetch_size))
 		{
-			_mm_prefetch((const char *)input_ptr + prefetch_offset, _MM_HINT_T2);
+			cfhd_prefetch_t2((const char *)input_ptr + prefetch_offset);
 		}
 	#endif
 

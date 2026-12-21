@@ -30,6 +30,7 @@
 #include "MemAlloc.h"
 #include "ImageConverter.h"
 #include "ImageScaler.h"
+#include "../Common/cfhd_port.h"		// aligned allocation
 //#include "cpuid.h"
 
 #define CONVERT_709_TO_601	1
@@ -4482,11 +4483,7 @@ int ComputeColumnScaleFactors( int row,
 	newMix = NULL;
 	if(samples)
 	{
-#ifdef __APPLE__
-		newMix = (lanczosmix *)malloc(sizeof(lanczosmix)*samples);
-#else
-		newMix = (lanczosmix *)_mm_malloc( sizeof(lanczosmix)*samples, 16 );
-#endif
+		newMix = (lanczosmix *)cfhd_aligned_alloc(sizeof(lanczosmix) * samples, 16);
 		if(newMix)
 		{
 			memcpy( newMix, l, sizeof(lanczosmix)*samples );

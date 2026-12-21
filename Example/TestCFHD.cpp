@@ -21,8 +21,8 @@
 #include "stdafx.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include "../Common/cfhd_port.h"		// aligned allocation
 #include <memory.h>
-#include <emmintrin.h>		// SSE2 intrinsics, _mm_malloc
 #ifdef __APPLE__
 #include <sys/time.h>
 #else
@@ -313,10 +313,10 @@ CFHD_Error DecodeFrame(void **frameDecBuffer,
 			allocSize = actualOutputBufSize;
 		}
 #else
-		if(allocSize < actualOutputBufSize && *frameDecBuffer) _mm_free(*frameDecBuffer);
+		if(allocSize < actualOutputBufSize && *frameDecBuffer) cfhd_aligned_free(*frameDecBuffer);
 		if (allocSize < actualOutputBufSize || *frameDecBuffer == NULL)
 		{
-			*frameDecBuffer = _mm_malloc(actualOutputBufSize, 16);
+			*frameDecBuffer = cfhd_aligned_alloc(actualOutputBufSize, 16);
 			if (*frameDecBuffer == NULL)  
 				return CFHD_ERROR_OUTOFMEMORY;
 			allocSize = actualOutputBufSize;
@@ -553,7 +553,7 @@ cleanup:
 #ifdef __APPLE__
 	if (frameDecBuffer) free(frameDecBuffer); frameDecBuffer = NULL;
 #else
-	if (frameDecBuffer) _mm_free(frameDecBuffer); frameDecBuffer = NULL;
+	if (frameDecBuffer) cfhd_aligned_free(frameDecBuffer); frameDecBuffer = NULL;
 #endif
 
 	if (decoderRef) CFHD_CloseDecoder(decoderRef);
@@ -748,7 +748,7 @@ CFHD_Error FuzzMOVIE(char* filename, char* ext)
 					}
 				} while (TestDecodeOnlyPixelFormat[decmode] != CFHD_PIXEL_FORMAT_UNKNOWN && TestResolution[resmode] != CFHD_DECODED_RESOLUTION_UNKNOWN);
 
-				if (frameDecBuffer) _mm_free(frameDecBuffer);
+				if (frameDecBuffer) cfhd_aligned_free(frameDecBuffer);
 				if (decoderRef) CFHD_CloseDecoder(decoderRef);
 				if (metadataDecRef) CFHD_CloseMetadata(metadataDecRef);
 
@@ -768,7 +768,7 @@ cleanup:
 #ifdef __APPLE__
 	if (frameDecBuffer) free(frameDecBuffer); frameDecBuffer = NULL;
 #else
-	if (frameDecBuffer) _mm_free(frameDecBuffer); frameDecBuffer = NULL;
+	if (frameDecBuffer) cfhd_aligned_free(frameDecBuffer); frameDecBuffer = NULL;
 #endif
 
 	if (decoderRef) CFHD_CloseDecoder(decoderRef);
@@ -871,7 +871,7 @@ CFHD_Error EncodeSpeedTest()
 #ifdef __APPLE__
 					frameBuffer = malloc(frameWidth * frameHeight * 4 * 2);
 #else
-					frameBuffer = _mm_malloc(frameWidth * frameHeight * 4 * 2, 16); //Enough sapce for a 64-bit RGBA pixel
+					frameBuffer = cfhd_aligned_alloc(frameWidth * frameHeight * 4 * 2, 16); //Enough sapce for a 64-bit RGBA pixel
 #endif
 					if (frameBuffer == NULL)
 					{
@@ -1037,7 +1037,7 @@ cleanup:
 #ifdef __APPLE__
 		if (frameBuffer) free(frameBuffer), frameBuffer = NULL;
 #else
-		if (frameBuffer) _mm_free(frameBuffer), frameBuffer = NULL;
+		if (frameBuffer) cfhd_aligned_free(frameBuffer), frameBuffer = NULL;
 #endif
 	}
 
@@ -1175,7 +1175,7 @@ CFHD_Error EncodeDecodeQualityTest()
 #ifdef __APPLE__
 					frameBuffer = malloc(frameWidth * frameHeight * 4 * 2);
 #else
-					frameBuffer = _mm_malloc(frameWidth * frameHeight * 4 * 2, 16); //Enough sapce for a 64-bit RGBA pixel
+					frameBuffer = cfhd_aligned_alloc(frameWidth * frameHeight * 4 * 2, 16); //Enough sapce for a 64-bit RGBA pixel
 #endif
 					if (frameBuffer == NULL)
 					{
@@ -1316,8 +1316,8 @@ cleanup:
 		if (frameBuffer) free(frameBuffer), frameBuffer = NULL;
 		if (frameDecBuffer) free(frameDecBuffer), frameDecBuffer = NULL;
 #else
-		if (frameBuffer) _mm_free(frameBuffer), frameBuffer = NULL;
-		if (frameDecBuffer) _mm_free(frameDecBuffer), frameDecBuffer = NULL;
+		if (frameBuffer) cfhd_aligned_free(frameBuffer), frameBuffer = NULL;
+		if (frameDecBuffer) cfhd_aligned_free(frameDecBuffer), frameDecBuffer = NULL;
 #endif
 	}
 

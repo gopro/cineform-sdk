@@ -107,7 +107,7 @@ bool GenerateThumbnail(void *sample_ptr,
 #ifdef __APPLE__
 				uint8_t *buffer = malloc(q_pitch * q_height);
 #else
-				uint8_t *buffer = _mm_malloc(q_pitch * q_height, 256);
+				uint8_t *buffer = MEMORY_ALIGNED_ALLOC(q_pitch * q_height, 256);
 #endif
 
 				if(buffer)
@@ -134,7 +134,7 @@ bool GenerateThumbnail(void *sample_ptr,
 #ifdef __APPLE__
 						free(buffer);
 #else
-						_mm_free(buffer);
+						MEMORY_ALIGNED_FREE(buffer);
 #endif
 						return false;
 					}
@@ -160,7 +160,7 @@ bool GenerateThumbnail(void *sample_ptr,
 #ifdef __APPLE__
 					free(buffer);
 #else
-					_mm_free(buffer);
+					MEMORY_ALIGNED_FREE(buffer);
 #endif
 					goto finished;
 				}

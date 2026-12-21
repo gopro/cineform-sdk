@@ -19,6 +19,7 @@
 *
 */
 #pragma once
+#include "../Common/cfhd_port.h"		// aligned allocation
 
 // Forward reference to the encoder in the code library
 typedef struct encoder ENCODER;
@@ -342,7 +343,7 @@ protected:
 #ifdef __APPLE__
 		return malloc(size);
 #else
-		return _mm_malloc(size, alignment);
+		return cfhd_aligned_alloc(size, alignment);
 #endif
 	}
 
@@ -359,7 +360,7 @@ protected:
 #ifdef __APPLE__
 		free(block);
 #else
-		_mm_free(block);
+		cfhd_aligned_free(block);
 #endif		
 	}
 
