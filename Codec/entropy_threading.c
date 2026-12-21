@@ -30,9 +30,6 @@
 #ifndef TIMING
 #define TIMING (1 && _TIMING)
 #endif
-#ifndef XMMOPT
-#define XMMOPT (1 && _XMMOPT)
-#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -40,7 +37,6 @@
 
 #include <stdio.h>
 #include <assert.h>
-#include <emmintrin.h>			// Intel aligned alloc and free
 
 #include "config.h"
 #include "dump.h"

@@ -26,7 +26,7 @@
 #include <stdint.h>
 #include <math.h>
 #include <assert.h>
-#include <emmintrin.h>		// SSE2 intrinsics
+#include "config.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -38,7 +38,6 @@
 #else
 #include <sys/stat.h>		// for _mkdir()
 #include <unistd.h>			// for usleep()
-#include <xmmintrin.h>
 #endif
 
 #include "../Common/AVIExtendedHeader.h"
@@ -61,6 +60,7 @@
 #include "lutpath.h"
 
 #include "DemoasicFrames.h"
+#include "cfhd_simd.h"
 
 #ifdef SPI_LOADER
 #include "spi.h"
@@ -1358,7 +1358,15 @@ void FastSharpeningBlurHinplaceWP13(int width, int16_t *sptr, float sharpness, i
 
 
 
-void FastSharpeningBlurVWP13(short *Aptr,
+static inline short cfhd_f32q16_to_s16(float s)
+{
+	int32_t v = ((int32_t)lrintf(s)) >> 16;
+	if (v > 32767) return 32767;
+	if (v < -32768) return -32768;
+	return (short)v;
+}
+
+void FastSharpeningBlurVWP13_scalar(short *Aptr,
 						 short *Bptr,
 						 short *Cptr,
 						 short *Dptr,
@@ -1372,8 +1380,6 @@ void FastSharpeningBlurVWP13(short *Aptr,
 						 int channel_blend_type)
 {
 	int i=0,taps=1;
-	__m128i zero_epi16;
-	__m128 a,b,c;
 
 	int FIRsize = 5;
 	float af,bf,cf;
@@ -1491,130 +1497,22 @@ void FastSharpeningBlurVWP13(short *Aptr,
 		case 9:
 			{
 				int pixels8 = (pixels*3) & 0xfff8;
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-
 				short *A2ptr = Aptr - (pitch>>1)*2;
 				short *A1ptr = Aptr - (pitch>>1);
 				short *E1ptr = Eptr + (pitch>>1);
 				short *E2ptr = Eptr + (pitch>>1)*2;
-
-				zero_epi16 = _mm_set1_epi16(0);
-
-				for(i=0; i<pixels8; i+=8)
+				for (i = 0; i < pixels8; i++)
 				{
-					__m128i mix_epi16;
-					__m128i A2_epi16 = _mm_load_si128((__m128i *)A2ptr);
-					__m128i A1_epi16 = _mm_load_si128((__m128i *)A1ptr);
-					__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
-					__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-					__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-					__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-					__m128i E_epi16 = _mm_load_si128((__m128i *)Eptr);
-					__m128i E1_epi16 = _mm_load_si128((__m128i *)E1ptr);
-					__m128i E2_epi16 = _mm_load_si128((__m128i *)E2ptr);
-
-					A2ptr+=8;
-					A1ptr+=8;
-					Aptr+=8;
-					Bptr+=8;
-					Cptr+=8;
-					Dptr+=8;
-					Eptr+=8;
-					E1ptr+=8;
-					E2ptr+=8;
-
-					__m128i A2_epi32a =  _mm_unpackhi_epi16(zero_epi16, A2_epi16);
-					__m128i A1_epi32a =  _mm_unpackhi_epi16(zero_epi16, A1_epi16);
-					__m128i A_epi32a =  _mm_unpackhi_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32a =  _mm_unpackhi_epi16(zero_epi16, E_epi16);
-					__m128i E1_epi32a =  _mm_unpackhi_epi16(zero_epi16, E1_epi16);
-					__m128i E2_epi32a =  _mm_unpackhi_epi16(zero_epi16, E2_epi16);
-																	 
-					__m128i A2_epi32b =  _mm_unpacklo_epi16(zero_epi16, A2_epi16);
-					__m128i A1_epi32b =  _mm_unpacklo_epi16(zero_epi16, A1_epi16);
-					__m128i A_epi32b =  _mm_unpacklo_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32b =  _mm_unpacklo_epi16(zero_epi16, E_epi16);
-					__m128i E1_epi32b =  _mm_unpacklo_epi16(zero_epi16, E1_epi16);
-					__m128i E2_epi32b =  _mm_unpacklo_epi16(zero_epi16, E2_epi16);
-
-					__m128 A2aps = _mm_cvtepi32_ps(A2_epi32a);
-					__m128 A1aps = _mm_cvtepi32_ps(A1_epi32a);
-					__m128 Aaps = _mm_cvtepi32_ps(A_epi32a);
-					__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-					__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-					__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-					__m128 Eaps = _mm_cvtepi32_ps(E_epi32a);
-					__m128 E1aps = _mm_cvtepi32_ps(E1_epi32a);
-					__m128 E2aps = _mm_cvtepi32_ps(E2_epi32a);
-
-					__m128 A2bps = _mm_cvtepi32_ps(A2_epi32b);
-					__m128 A1bps = _mm_cvtepi32_ps(A1_epi32b);
-					__m128 Abps = _mm_cvtepi32_ps(A_epi32b);
-					__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-					__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-					__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-					__m128 Ebps = _mm_cvtepi32_ps(E_epi32b);
-					__m128 E1bps = _mm_cvtepi32_ps(E1_epi32b);
-					__m128 E2bps = _mm_cvtepi32_ps(E2_epi32b);
-
-
-
-					A2aps = _mm_mul_ps(A2aps, a);
-					A1aps = _mm_mul_ps(A1aps, b);
-					Aaps = _mm_mul_ps(Aaps, b);
-					Baps = _mm_mul_ps(Baps, b);
-					Caps = _mm_mul_ps(Caps, b);
-					Daps = _mm_mul_ps(Daps, b);
-					Eaps = _mm_mul_ps(Eaps, b);
-					E1aps = _mm_mul_ps(E1aps, b);
-					E2aps = _mm_mul_ps(E2aps, a);
-
-					A2bps = _mm_mul_ps(A2bps, a);
-					A1bps = _mm_mul_ps(A1bps, b);
-					Abps = _mm_mul_ps(Abps, b);
-					Bbps = _mm_mul_ps(Bbps, b);
-					Cbps = _mm_mul_ps(Cbps, b);
-					Dbps = _mm_mul_ps(Dbps, b);
-					Ebps = _mm_mul_ps(Ebps, b);
-					E1bps = _mm_mul_ps(E1bps, b);
-					E2bps = _mm_mul_ps(E2bps, a);
-
-					Aaps = _mm_add_ps(Aaps, A2aps);
-					Aaps = _mm_add_ps(Aaps, A1aps);
-					Aaps = _mm_add_ps(Aaps, Baps);
-					Aaps = _mm_add_ps(Aaps, Caps);
-					Aaps = _mm_add_ps(Aaps, Daps);
-					Aaps = _mm_add_ps(Aaps, Eaps);
-					Aaps = _mm_add_ps(Aaps, E1aps);
-					Aaps = _mm_add_ps(Aaps, E2aps);
-
-					Abps = _mm_add_ps(Abps, A2bps);
-					Abps = _mm_add_ps(Abps, A1bps);
-					Abps = _mm_add_ps(Abps, Bbps);
-					Abps = _mm_add_ps(Abps, Cbps);
-					Abps = _mm_add_ps(Abps, Dbps);
-					Abps = _mm_add_ps(Abps, Ebps);
-					Abps = _mm_add_ps(Abps, E1bps);
-					Abps = _mm_add_ps(Abps, E2bps);
-
-
-					C_epi32a = _mm_cvtps_epi32(Aaps);
-					C_epi32b = _mm_cvtps_epi32(Abps);
-
-
-					C_epi32a = _mm_srai_epi32(C_epi32a,16);
-					C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-					mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-
-					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+					float s = (float)((uint32_t)(uint16_t)A2ptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)A1ptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Aptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Bptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Dptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E1ptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E2ptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
 				}
 			}
 			break;
@@ -1622,196 +1520,32 @@ void FastSharpeningBlurVWP13(short *Aptr,
 		case 7:
 			{
 				int pixels8 = (pixels*3) & 0xfff8;
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-
 				short *A1ptr = Aptr - (pitch>>1);
 				short *E1ptr = Eptr + (pitch>>1);
-
-				zero_epi16 = _mm_set1_epi16(0);
-
-				for(i=0; i<pixels8; i+=8)
+				for (i = 0; i < pixels8; i++)
 				{
-					__m128i mix_epi16;
-					__m128i A1_epi16 = _mm_load_si128((__m128i *)A1ptr);
-					__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
-					__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-					__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-					__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-					__m128i E_epi16 = _mm_load_si128((__m128i *)Eptr);
-					__m128i E1_epi16 = _mm_load_si128((__m128i *)E1ptr);
-
-					A1ptr+=8;
-					Aptr+=8;
-					Bptr+=8;
-					Cptr+=8;
-					Dptr+=8;
-					Eptr+=8;
-					E1ptr+=8;
-
-					__m128i A1_epi32a =  _mm_unpackhi_epi16(zero_epi16, A1_epi16);
-					__m128i A_epi32a =  _mm_unpackhi_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32a =  _mm_unpackhi_epi16(zero_epi16, E_epi16);
-					__m128i E1_epi32a =  _mm_unpackhi_epi16(zero_epi16, E1_epi16);
-																	 
-					__m128i A1_epi32b =  _mm_unpacklo_epi16(zero_epi16, A1_epi16);
-					__m128i A_epi32b =  _mm_unpacklo_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32b =  _mm_unpacklo_epi16(zero_epi16, E_epi16);
-					__m128i E1_epi32b =  _mm_unpacklo_epi16(zero_epi16, E1_epi16);
-
-					__m128 A1aps = _mm_cvtepi32_ps(A1_epi32a);
-					__m128 Aaps = _mm_cvtepi32_ps(A_epi32a);
-					__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-					__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-					__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-					__m128 Eaps = _mm_cvtepi32_ps(E_epi32a);
-					__m128 E1aps = _mm_cvtepi32_ps(E1_epi32a);
-
-					__m128 A1bps = _mm_cvtepi32_ps(A1_epi32b);
-					__m128 Abps = _mm_cvtepi32_ps(A_epi32b);
-					__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-					__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-					__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-					__m128 Ebps = _mm_cvtepi32_ps(E_epi32b);
-					__m128 E1bps = _mm_cvtepi32_ps(E1_epi32b);
-
-
-
-					A1aps = _mm_mul_ps(A1aps, a);
-					Aaps = _mm_mul_ps(Aaps, b);
-					Baps = _mm_mul_ps(Baps, b);
-					Caps = _mm_mul_ps(Caps, b);
-					Daps = _mm_mul_ps(Daps, b);
-					Eaps = _mm_mul_ps(Eaps, b);
-					E1aps = _mm_mul_ps(E1aps, a);
-
-					A1bps = _mm_mul_ps(A1bps, a);
-					Abps = _mm_mul_ps(Abps, b);
-					Bbps = _mm_mul_ps(Bbps, b);
-					Cbps = _mm_mul_ps(Cbps, b);
-					Dbps = _mm_mul_ps(Dbps, b);
-					Ebps = _mm_mul_ps(Ebps, b);
-					E1bps = _mm_mul_ps(E1bps, a);
-
-					Aaps = _mm_add_ps(Aaps, A1aps);
-					Aaps = _mm_add_ps(Aaps, Baps);
-					Aaps = _mm_add_ps(Aaps, Caps);
-					Aaps = _mm_add_ps(Aaps, Daps);
-					Aaps = _mm_add_ps(Aaps, Eaps);
-					Aaps = _mm_add_ps(Aaps, E1aps);
-
-					Abps = _mm_add_ps(Abps, A1bps);
-					Abps = _mm_add_ps(Abps, Bbps);
-					Abps = _mm_add_ps(Abps, Cbps);
-					Abps = _mm_add_ps(Abps, Dbps);
-					Abps = _mm_add_ps(Abps, Ebps);
-					Abps = _mm_add_ps(Abps, E1bps);
-
-
-					C_epi32a = _mm_cvtps_epi32(Aaps);
-					C_epi32b = _mm_cvtps_epi32(Abps);
-
-
-					C_epi32a = _mm_srai_epi32(C_epi32a,16);
-					C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-					mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-
-					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+					float s = (float)((uint32_t)(uint16_t)A1ptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Aptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Bptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Dptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E1ptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
 				}
 			}
 			break;
 		case 5:
 			{
 				int pixels8 = (pixels*3) & 0xfff8;
-
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-				c = _mm_set1_ps(cf);
-
-				zero_epi16 = _mm_set1_epi16(0);
-
-				for(i=0; i<pixels8; i+=8)
+				for (i = 0; i < pixels8; i++)
 				{
-					__m128i mix_epi16;
-					__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
-					__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-					__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-					__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-					__m128i E_epi16 = _mm_load_si128((__m128i *)Eptr);
-
-					Aptr+=8;
-					Bptr+=8;
-					Cptr+=8;
-					Dptr+=8;
-					Eptr+=8;
-
-
-					__m128i A_epi32a =  _mm_unpackhi_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32a =  _mm_unpackhi_epi16(zero_epi16, E_epi16);
-																	 
-					__m128i A_epi32b =  _mm_unpacklo_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32b =  _mm_unpacklo_epi16(zero_epi16, E_epi16);
-
-					__m128 Aaps = _mm_cvtepi32_ps(A_epi32a);
-					__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-					__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-					__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-					__m128 Eaps = _mm_cvtepi32_ps(E_epi32a);
-
-					__m128 Abps = _mm_cvtepi32_ps(A_epi32b);
-					__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-					__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-					__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-					__m128 Ebps = _mm_cvtepi32_ps(E_epi32b);
-
-
-
-					Aaps = _mm_mul_ps(Aaps, a);
-					Baps = _mm_mul_ps(Baps, b);
-					Caps = _mm_mul_ps(Caps, c);
-					Daps = _mm_mul_ps(Daps, b);
-					Eaps = _mm_mul_ps(Eaps, a);
-
-					Abps = _mm_mul_ps(Abps, a);
-					Bbps = _mm_mul_ps(Bbps, b);
-					Cbps = _mm_mul_ps(Cbps, c);
-					Dbps = _mm_mul_ps(Dbps, b);
-					Ebps = _mm_mul_ps(Ebps, a);
-
-					Aaps = _mm_add_ps(Aaps, Baps);
-					Aaps = _mm_add_ps(Aaps, Caps);
-					Aaps = _mm_add_ps(Aaps, Daps);
-					Aaps = _mm_add_ps(Aaps, Eaps);
-
-					Abps = _mm_add_ps(Abps, Bbps);
-					Abps = _mm_add_ps(Abps, Cbps);
-					Abps = _mm_add_ps(Abps, Dbps);
-					Abps = _mm_add_ps(Abps, Ebps);
-
-
-					C_epi32a = _mm_cvtps_epi32(Aaps);
-					C_epi32b = _mm_cvtps_epi32(Abps);
-
-
-					C_epi32a = _mm_srai_epi32(C_epi32a,16);
-					C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-					mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-
-					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+					float s = (float)((uint32_t)(uint16_t)Aptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Bptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+						+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
 				}
 			}
 			break;
@@ -1874,129 +1608,14 @@ void FastSharpeningBlurVWP13(short *Aptr,
 			}
 
 			
-			a = _mm_set1_ps(af);
-			b = _mm_set1_ps(bf);
-			c = _mm_set1_ps(cf);
-
-			zero_epi16 = _mm_set1_epi16(0);
-
-			/*Bset = _mm_set1_epi16(B);
-			Cset = _mm_set1_epi16(C);
-
-			shiftsse2 = shift - prescale;
-			if(preshift)
+			for (i = 0; i < pixels8; i++)
 			{
-				Bset = _mm_srai_epi16(Bset, preshift);
-				Cset = _mm_srai_epi16(Cset, preshift);
-				shiftsse2 -= preshift;
-			}
-			*/
-
-			for(i=0; i<pixels8; i+=8)
-			{
-				__m128i mix_epi16;
-				__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
-				__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-				__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-				__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-				__m128i E_epi16 = _mm_load_si128((__m128i *)Eptr);
-
-				Aptr+=8;
-				Bptr+=8;
-				Cptr+=8;
-				Dptr+=8;
-				Eptr+=8;
-
-
-				__m128i A_epi32a =  _mm_unpackhi_epi16(zero_epi16, A_epi16);
-				__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-				__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-				__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-				__m128i E_epi32a =  _mm_unpackhi_epi16(zero_epi16, E_epi16);
-																 
-				__m128i A_epi32b =  _mm_unpacklo_epi16(zero_epi16, A_epi16);
-				__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-				__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-				__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-				__m128i E_epi32b =  _mm_unpacklo_epi16(zero_epi16, E_epi16);
-
-				__m128 Aaps = _mm_cvtepi32_ps(A_epi32a);
-				__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-				__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-				__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-				__m128 Eaps = _mm_cvtepi32_ps(E_epi32a);
-
-				__m128 Abps = _mm_cvtepi32_ps(A_epi32b);
-				__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-				__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-				__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-				__m128 Ebps = _mm_cvtepi32_ps(E_epi32b);
-
-
-
-				Aaps = _mm_mul_ps(Aaps, a);
-				Baps = _mm_mul_ps(Baps, b);
-				Caps = _mm_mul_ps(Caps, c);
-				Daps = _mm_mul_ps(Daps, b);
-				Eaps = _mm_mul_ps(Eaps, a);
-
-				Abps = _mm_mul_ps(Abps, a);
-				Bbps = _mm_mul_ps(Bbps, b);
-				Cbps = _mm_mul_ps(Cbps, c);
-				Dbps = _mm_mul_ps(Dbps, b);
-				Ebps = _mm_mul_ps(Ebps, a);
-
-				Aaps = _mm_add_ps(Aaps, Baps);
-				Aaps = _mm_add_ps(Aaps, Caps);
-				Aaps = _mm_add_ps(Aaps, Daps);
-				Aaps = _mm_add_ps(Aaps, Eaps);
-
-				Abps = _mm_add_ps(Abps, Bbps);
-				Abps = _mm_add_ps(Abps, Cbps);
-				Abps = _mm_add_ps(Abps, Dbps);
-				Abps = _mm_add_ps(Abps, Ebps);
-
-
-				C_epi32a = _mm_cvtps_epi32(Aaps);
-				C_epi32b = _mm_cvtps_epi32(Abps);
-
-
-				C_epi32a = _mm_srai_epi32(C_epi32a,16);
-				C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-				mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-
-
-		/*
-				if(prescale)
-				{
-					A_epi16 = _mm_srai_epi16(A_epi16,prescale);
-					B_epi16 = _mm_srai_epi16(B_epi16,prescale);
-					C_epi16 = _mm_srai_epi16(C_epi16,prescale);
-					D_epi16 = _mm_srai_epi16(D_epi16,prescale);
-					E_epi16 = _mm_srai_epi16(E_epi16,prescale);
-				}
-
-				if(preshift)
-				{
-					A_epi16 = _mm_srai_epi16(A_epi16, preshift);
-					E_epi16 = _mm_srai_epi16(E_epi16, preshift);
-				}
-
-				mix_epi16 = _mm_mullo_epi16(C_epi16, Cset);
-				mix_epi16 = _mm_subs_epi16(mix_epi16, A_epi16);
-				mix_epi16 = _mm_subs_epi16(mix_epi16, E_epi16);
-				tmp_epi16 = _mm_mullo_epi16(B_epi16, Bset);
-				mix_epi16 = _mm_adds_epi16(mix_epi16, tmp_epi16);
-				tmp_epi16 = _mm_mullo_epi16(D_epi16, Bset);
-				mix_epi16 = _mm_adds_epi16(mix_epi16, tmp_epi16);
-
-				mix_epi16 = _mm_srai_epi16(mix_epi16, shiftsse2);
-				*/
-
-
-
-				_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+				float s = (float)((uint32_t)(uint16_t)Aptr[i] << 16) * af
+					+ (float)((uint32_t)(uint16_t)Bptr[i] << 16) * bf
+					+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+					+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * bf
+					+ (float)((uint32_t)(uint16_t)Eptr[i] << 16) * af;
+				output[i] = cfhd_f32q16_to_s16(s);
 			}
 		}
 		else if(taps == 3)
@@ -2049,67 +1668,12 @@ void FastSharpeningBlurVWP13(short *Aptr,
 			}
 
 			
-			a = _mm_set1_ps(af);
-			c = _mm_set1_ps(cf);
-
-			zero_epi16 = _mm_set1_epi16(0);
-
-
-			for(i=0; i<pixels8; i+=8)
+			for (i = 0; i < pixels8; i++)
 			{
-				__m128i mix_epi16;
-				__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-				__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-				__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-
-				Aptr+=8;
-				Bptr+=8;
-				Cptr+=8;
-				Dptr+=8;
-				Eptr+=8;
-
-
-				__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-				__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-				__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-																 
-				__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-				__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-				__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-
-				__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-				__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-				__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-
-				__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-				__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-				__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-
-				Baps = _mm_mul_ps(Baps, a);
-				Caps = _mm_mul_ps(Caps, c);
-				Daps = _mm_mul_ps(Daps, a);
-
-				Bbps = _mm_mul_ps(Bbps, a);
-				Cbps = _mm_mul_ps(Cbps, c);
-				Dbps = _mm_mul_ps(Dbps, a);
-
-				Baps = _mm_add_ps(Baps, Caps);
-				Baps = _mm_add_ps(Baps, Daps);
-
-				Bbps = _mm_add_ps(Bbps, Cbps);
-				Bbps = _mm_add_ps(Bbps, Dbps);
-
-
-				C_epi32a = _mm_cvtps_epi32(Baps);
-				C_epi32b = _mm_cvtps_epi32(Bbps);
-
-
-				C_epi32a = _mm_srai_epi32(C_epi32a,16);
-				C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-				mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-
-				_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+				float s = (float)((uint32_t)(uint16_t)Bptr[i] << 16) * af
+					+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+					+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * af;
+				output[i] = cfhd_f32q16_to_s16(s);
 			}
 		}
 		else
@@ -2119,9 +1683,14 @@ void FastSharpeningBlurVWP13(short *Aptr,
 	}
 }
 
+void FastSharpeningBlurVWP13(short *Aptr, short *Bptr, short *Cptr, short *Dptr, short *Eptr, int pitch, int edgenear, short *output, int pixels, float sharpness, int resolution, int channel_blend_type)
+{
+	g_cfhd_simd.fast_sharpening_blur_vwp13(Aptr, Bptr, Cptr, Dptr, Eptr, pitch, edgenear, output, pixels, sharpness, resolution, channel_blend_type);
+}
 
 
-void FastSharpeningBlurVW13A(short *Aptr,
+
+void FastSharpeningBlurVW13A_scalar(short *Aptr,
 						 short *Bptr,
 						 short *Cptr,
 						 short *Dptr,
@@ -2135,10 +1704,6 @@ void FastSharpeningBlurVW13A(short *Aptr,
 						 int channel_blend_type)
 {
 	int i=0,taps=1;
-	__m128i zero_epi16;
-	__m128 a,b,c;
-	__m128i maskA_epi16 = _mm_set_epi16((short)-1,0,0,0, (short)-1,0,0,0);
-	__m128i maskRGB_epi16 = _mm_set1_epi16((short)-1);
 
 	float af,bf,cf;
 	int FIRsize = 5;
@@ -2146,7 +1711,6 @@ void FastSharpeningBlurVW13A(short *Aptr,
 	float diff = sharpness * 5.0f - (float)((int)(sharpness * 5.0f));
 	float adiff = 1.0f - diff;
 
-	maskRGB_epi16 = _mm_sub_epi16 (maskRGB_epi16, maskA_epi16);
 	
 	switch(resolution)
 	{
@@ -2255,324 +1819,53 @@ void FastSharpeningBlurVW13A(short *Aptr,
 		{
 		case 9:
 			{
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-
 				short *A2ptr = Aptr - (pitch>>1)*2;
 				short *A1ptr = Aptr - (pitch>>1);
 				short *E1ptr = Eptr + (pitch>>1);
 				short *E2ptr = Eptr + (pitch>>1)*2;
-
-				zero_epi16 = _mm_set1_epi16(0);
-
-				for(i=0; i<pixels*4; i+=8)
+				for (i = 0; i < pixels*4; i++)
 				{
-					__m128i mix_epi16;
-					__m128i A2_epi16 = _mm_load_si128((__m128i *)A2ptr);
-					__m128i A1_epi16 = _mm_load_si128((__m128i *)A1ptr);
-					__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
-					__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-					__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-					__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-					__m128i E_epi16 = _mm_load_si128((__m128i *)Eptr);
-					__m128i E1_epi16 = _mm_load_si128((__m128i *)E1ptr);
-					__m128i E2_epi16 = _mm_load_si128((__m128i *)E2ptr);
-
-					A2ptr+=8;
-					A1ptr+=8;
-					Aptr+=8;
-					Bptr+=8;
-					Cptr+=8;
-					Dptr+=8;
-					Eptr+=8;
-					E1ptr+=8;
-					E2ptr+=8;
-
-					__m128i A2_epi32a =  _mm_unpackhi_epi16(zero_epi16, A2_epi16);
-					__m128i A1_epi32a =  _mm_unpackhi_epi16(zero_epi16, A1_epi16);
-					__m128i A_epi32a =  _mm_unpackhi_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32a =  _mm_unpackhi_epi16(zero_epi16, E_epi16);
-					__m128i E1_epi32a =  _mm_unpackhi_epi16(zero_epi16, E1_epi16);
-					__m128i E2_epi32a =  _mm_unpackhi_epi16(zero_epi16, E2_epi16);
-																	 
-					__m128i A2_epi32b =  _mm_unpacklo_epi16(zero_epi16, A2_epi16);
-					__m128i A1_epi32b =  _mm_unpacklo_epi16(zero_epi16, A1_epi16);
-					__m128i A_epi32b =  _mm_unpacklo_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32b =  _mm_unpacklo_epi16(zero_epi16, E_epi16);
-					__m128i E1_epi32b =  _mm_unpacklo_epi16(zero_epi16, E1_epi16);
-					__m128i E2_epi32b =  _mm_unpacklo_epi16(zero_epi16, E2_epi16);
-
-					__m128 A2aps = _mm_cvtepi32_ps(A2_epi32a);
-					__m128 A1aps = _mm_cvtepi32_ps(A1_epi32a);
-					__m128 Aaps = _mm_cvtepi32_ps(A_epi32a);
-					__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-					__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-					__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-					__m128 Eaps = _mm_cvtepi32_ps(E_epi32a);
-					__m128 E1aps = _mm_cvtepi32_ps(E1_epi32a);
-					__m128 E2aps = _mm_cvtepi32_ps(E2_epi32a);
-
-					__m128 A2bps = _mm_cvtepi32_ps(A2_epi32b);
-					__m128 A1bps = _mm_cvtepi32_ps(A1_epi32b);
-					__m128 Abps = _mm_cvtepi32_ps(A_epi32b);
-					__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-					__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-					__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-					__m128 Ebps = _mm_cvtepi32_ps(E_epi32b);
-					__m128 E1bps = _mm_cvtepi32_ps(E1_epi32b);
-					__m128 E2bps = _mm_cvtepi32_ps(E2_epi32b);
-
-
-
-					A2aps = _mm_mul_ps(A2aps, a);
-					A1aps = _mm_mul_ps(A1aps, b);
-					Aaps = _mm_mul_ps(Aaps, b);
-					Baps = _mm_mul_ps(Baps, b);
-					Caps = _mm_mul_ps(Caps, b);
-					Daps = _mm_mul_ps(Daps, b);
-					Eaps = _mm_mul_ps(Eaps, b);
-					E1aps = _mm_mul_ps(E1aps, b);
-					E2aps = _mm_mul_ps(E2aps, a);
-
-					A2bps = _mm_mul_ps(A2bps, a);
-					A1bps = _mm_mul_ps(A1bps, b);
-					Abps = _mm_mul_ps(Abps, b);
-					Bbps = _mm_mul_ps(Bbps, b);
-					Cbps = _mm_mul_ps(Cbps, b);
-					Dbps = _mm_mul_ps(Dbps, b);
-					Ebps = _mm_mul_ps(Ebps, b);
-					E1bps = _mm_mul_ps(E1bps, b);
-					E2bps = _mm_mul_ps(E2bps, a);
-
-					Aaps = _mm_add_ps(Aaps, A2aps);
-					Aaps = _mm_add_ps(Aaps, A1aps);
-					Aaps = _mm_add_ps(Aaps, Baps);
-					Aaps = _mm_add_ps(Aaps, Caps);
-					Aaps = _mm_add_ps(Aaps, Daps);
-					Aaps = _mm_add_ps(Aaps, Eaps);
-					Aaps = _mm_add_ps(Aaps, E1aps);
-					Aaps = _mm_add_ps(Aaps, E2aps);
-
-					Abps = _mm_add_ps(Abps, A2bps);
-					Abps = _mm_add_ps(Abps, A1bps);
-					Abps = _mm_add_ps(Abps, Bbps);
-					Abps = _mm_add_ps(Abps, Cbps);
-					Abps = _mm_add_ps(Abps, Dbps);
-					Abps = _mm_add_ps(Abps, Ebps);
-					Abps = _mm_add_ps(Abps, E1bps);
-					Abps = _mm_add_ps(Abps, E2bps);
-
-
-					C_epi32a = _mm_cvtps_epi32(Aaps);
-					C_epi32b = _mm_cvtps_epi32(Abps);
-
-
-					C_epi32a = _mm_srai_epi32(C_epi32a,16);
-					C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-					mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-
-					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+					float s = (float)((uint32_t)(uint16_t)A2ptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)A1ptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Aptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Bptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Dptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E1ptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E2ptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
 				}
 			}
 			break;
 
 		case 7:
 			{
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-
 				short *A1ptr = Aptr - (pitch>>1);
 				short *E1ptr = Eptr + (pitch>>1);
-
-				zero_epi16 = _mm_set1_epi16(0);
-
-				for(i=0; i<pixels*4; i+=8)
+				for (i = 0; i < pixels*4; i++)
 				{
-					__m128i mix_epi16;
-					__m128i A1_epi16 = _mm_load_si128((__m128i *)A1ptr);
-					__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
-					__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-					__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-					__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-					__m128i E_epi16 = _mm_load_si128((__m128i *)Eptr);
-					__m128i E1_epi16 = _mm_load_si128((__m128i *)E1ptr);
-
-					A1ptr+=8;
-					Aptr+=8;
-					Bptr+=8;
-					Cptr+=8;
-					Dptr+=8;
-					Eptr+=8;
-					E1ptr+=8;
-
-					__m128i A1_epi32a =  _mm_unpackhi_epi16(zero_epi16, A1_epi16);
-					__m128i A_epi32a =  _mm_unpackhi_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32a =  _mm_unpackhi_epi16(zero_epi16, E_epi16);
-					__m128i E1_epi32a =  _mm_unpackhi_epi16(zero_epi16, E1_epi16);
-																	 
-					__m128i A1_epi32b =  _mm_unpacklo_epi16(zero_epi16, A1_epi16);
-					__m128i A_epi32b =  _mm_unpacklo_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32b =  _mm_unpacklo_epi16(zero_epi16, E_epi16);
-					__m128i E1_epi32b =  _mm_unpacklo_epi16(zero_epi16, E1_epi16);
-
-					__m128 A1aps = _mm_cvtepi32_ps(A1_epi32a);
-					__m128 Aaps = _mm_cvtepi32_ps(A_epi32a);
-					__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-					__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-					__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-					__m128 Eaps = _mm_cvtepi32_ps(E_epi32a);
-					__m128 E1aps = _mm_cvtepi32_ps(E1_epi32a);
-
-					__m128 A1bps = _mm_cvtepi32_ps(A1_epi32b);
-					__m128 Abps = _mm_cvtepi32_ps(A_epi32b);
-					__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-					__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-					__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-					__m128 Ebps = _mm_cvtepi32_ps(E_epi32b);
-					__m128 E1bps = _mm_cvtepi32_ps(E1_epi32b);
-
-
-
-					A1aps = _mm_mul_ps(A1aps, a);
-					Aaps = _mm_mul_ps(Aaps, b);
-					Baps = _mm_mul_ps(Baps, b);
-					Caps = _mm_mul_ps(Caps, b);
-					Daps = _mm_mul_ps(Daps, b);
-					Eaps = _mm_mul_ps(Eaps, b);
-					E1aps = _mm_mul_ps(E1aps, a);
-
-					A1bps = _mm_mul_ps(A1bps, a);
-					Abps = _mm_mul_ps(Abps, b);
-					Bbps = _mm_mul_ps(Bbps, b);
-					Cbps = _mm_mul_ps(Cbps, b);
-					Dbps = _mm_mul_ps(Dbps, b);
-					Ebps = _mm_mul_ps(Ebps, b);
-					E1bps = _mm_mul_ps(E1bps, a);
-
-					Aaps = _mm_add_ps(Aaps, A1aps);
-					Aaps = _mm_add_ps(Aaps, Baps);
-					Aaps = _mm_add_ps(Aaps, Caps);
-					Aaps = _mm_add_ps(Aaps, Daps);
-					Aaps = _mm_add_ps(Aaps, Eaps);
-					Aaps = _mm_add_ps(Aaps, E1aps);
-
-					Abps = _mm_add_ps(Abps, A1bps);
-					Abps = _mm_add_ps(Abps, Bbps);
-					Abps = _mm_add_ps(Abps, Cbps);
-					Abps = _mm_add_ps(Abps, Dbps);
-					Abps = _mm_add_ps(Abps, Ebps);
-					Abps = _mm_add_ps(Abps, E1bps);
-
-
-					C_epi32a = _mm_cvtps_epi32(Aaps);
-					C_epi32b = _mm_cvtps_epi32(Abps);
-
-
-					C_epi32a = _mm_srai_epi32(C_epi32a,16);
-					C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-					mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-
-					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+					float s = (float)((uint32_t)(uint16_t)A1ptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Aptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Bptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Dptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i]  << 16) * bf
+						+ (float)((uint32_t)(uint16_t)E1ptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
 				}
 			}
 			break;
 		case 5:
 			{
-				a = _mm_set1_ps(af);
-				b = _mm_set1_ps(bf);
-				c = _mm_set1_ps(cf);
-
-				zero_epi16 = _mm_set1_epi16(0);
-
-				for(i=0; i<pixels*4; i+=8)
+				for (i = 0; i < pixels*4; i++)
 				{
-					__m128i mix_epi16;
-					__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
-					__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-					__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-					__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-					__m128i E_epi16 = _mm_load_si128((__m128i *)Eptr);
-
-					Aptr+=8;
-					Bptr+=8;
-					Cptr+=8;
-					Dptr+=8;
-					Eptr+=8;
-
-
-					__m128i A_epi32a =  _mm_unpackhi_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32a =  _mm_unpackhi_epi16(zero_epi16, E_epi16);
-																	 
-					__m128i A_epi32b =  _mm_unpacklo_epi16(zero_epi16, A_epi16);
-					__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-					__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-					__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-					__m128i E_epi32b =  _mm_unpacklo_epi16(zero_epi16, E_epi16);
-
-					__m128 Aaps = _mm_cvtepi32_ps(A_epi32a);
-					__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-					__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-					__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-					__m128 Eaps = _mm_cvtepi32_ps(E_epi32a);
-
-					__m128 Abps = _mm_cvtepi32_ps(A_epi32b);
-					__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-					__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-					__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-					__m128 Ebps = _mm_cvtepi32_ps(E_epi32b);
-
-
-
-					Aaps = _mm_mul_ps(Aaps, a);
-					Baps = _mm_mul_ps(Baps, b);
-					Caps = _mm_mul_ps(Caps, c);
-					Daps = _mm_mul_ps(Daps, b);
-					Eaps = _mm_mul_ps(Eaps, a);
-
-					Abps = _mm_mul_ps(Abps, a);
-					Bbps = _mm_mul_ps(Bbps, b);
-					Cbps = _mm_mul_ps(Cbps, c);
-					Dbps = _mm_mul_ps(Dbps, b);
-					Ebps = _mm_mul_ps(Ebps, a);
-
-					Aaps = _mm_add_ps(Aaps, Baps);
-					Aaps = _mm_add_ps(Aaps, Caps);
-					Aaps = _mm_add_ps(Aaps, Daps);
-					Aaps = _mm_add_ps(Aaps, Eaps);
-
-					Abps = _mm_add_ps(Abps, Bbps);
-					Abps = _mm_add_ps(Abps, Cbps);
-					Abps = _mm_add_ps(Abps, Dbps);
-					Abps = _mm_add_ps(Abps, Ebps);
-
-
-					C_epi32a = _mm_cvtps_epi32(Aaps);
-					C_epi32b = _mm_cvtps_epi32(Abps);
-
-
-					C_epi32a = _mm_srai_epi32(C_epi32a,16);
-					C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-					mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-
-					_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+					float s = (float)((uint32_t)(uint16_t)Aptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Bptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+						+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
 				}
 			}
 			break;
@@ -2633,109 +1926,19 @@ void FastSharpeningBlurVW13A(short *Aptr,
 			}
 
 			
-			a = _mm_set1_ps(af);
-			b = _mm_set1_ps(bf);
-			c = _mm_set1_ps(cf);
-
-			zero_epi16 = _mm_set1_epi16(0);
-
-			/*Bset = _mm_set1_epi16(B);
-			Cset = _mm_set1_epi16(C);
-
-			shiftsse2 = shift - prescale;
-			if(preshift)
+			for (i = 0; i < pixels*4; i++)
 			{
-				Bset = _mm_srai_epi16(Bset, preshift);
-				Cset = _mm_srai_epi16(Cset, preshift);
-				shiftsse2 -= preshift;
-			}
-			*/
-
-			for(i=0; i<pixels*4; i+=8)
-			{
-				__m128i mix_epi16;
-				__m128i tmp_epi16;
-				__m128i A_epi16 = _mm_load_si128((__m128i *)Aptr);
-				__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-				__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-				__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-				__m128i E_epi16 = _mm_load_si128((__m128i *)Eptr);
-
-				tmp_epi16 = C_epi16;
-
-				Aptr+=8;
-				Bptr+=8;
-				Cptr+=8;
-				Dptr+=8;
-				Eptr+=8;
-
-
-				__m128i A_epi32a =  _mm_unpackhi_epi16(zero_epi16, A_epi16);
-				__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-				__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-				__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-				__m128i E_epi32a =  _mm_unpackhi_epi16(zero_epi16, E_epi16);
-																 
-				__m128i A_epi32b =  _mm_unpacklo_epi16(zero_epi16, A_epi16);
-				__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-				__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-				__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-				__m128i E_epi32b =  _mm_unpacklo_epi16(zero_epi16, E_epi16);
-
-				__m128 Aaps = _mm_cvtepi32_ps(A_epi32a);
-				__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-				__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-				__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-				__m128 Eaps = _mm_cvtepi32_ps(E_epi32a);
-
-				__m128 Abps = _mm_cvtepi32_ps(A_epi32b);
-				__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-				__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-				__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-				__m128 Ebps = _mm_cvtepi32_ps(E_epi32b);
-
-
-
-				Aaps = _mm_mul_ps(Aaps, a);
-				Baps = _mm_mul_ps(Baps, b);
-				Caps = _mm_mul_ps(Caps, c);
-				Daps = _mm_mul_ps(Daps, b);
-				Eaps = _mm_mul_ps(Eaps, a);
-
-				Abps = _mm_mul_ps(Abps, a);
-				Bbps = _mm_mul_ps(Bbps, b);
-				Cbps = _mm_mul_ps(Cbps, c);
-				Dbps = _mm_mul_ps(Dbps, b);
-				Ebps = _mm_mul_ps(Ebps, a);
-
-				Aaps = _mm_add_ps(Aaps, Baps);
-				Aaps = _mm_add_ps(Aaps, Caps);
-				Aaps = _mm_add_ps(Aaps, Daps);
-				Aaps = _mm_add_ps(Aaps, Eaps);
-
-				Abps = _mm_add_ps(Abps, Bbps);
-				Abps = _mm_add_ps(Abps, Cbps);
-				Abps = _mm_add_ps(Abps, Dbps);
-				Abps = _mm_add_ps(Abps, Ebps);
-
-
-				C_epi32a = _mm_cvtps_epi32(Aaps);
-				C_epi32b = _mm_cvtps_epi32(Abps);
-
-
-				C_epi32a = _mm_srai_epi32(C_epi32a,16);
-				C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-				mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-
-
-				tmp_epi16 = _mm_and_si128(tmp_epi16, maskA_epi16);
-				mix_epi16 = _mm_and_si128(mix_epi16, maskRGB_epi16);
-
-				mix_epi16 = _mm_add_epi16 (mix_epi16, tmp_epi16);
-
-
-				_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+				if ((i & 3) == 3)
+					output[i] = Cptr[i];
+				else
+				{
+					float s = (float)((uint32_t)(uint16_t)Aptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Bptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+						+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * bf
+						+ (float)((uint32_t)(uint16_t)Eptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
 			}
 		}
 		else if(taps == 3)
@@ -2785,76 +1988,17 @@ void FastSharpeningBlurVW13A(short *Aptr,
 			}
 
 			
-			a = _mm_set1_ps(af);
-			c = _mm_set1_ps(cf);
-
-			zero_epi16 = _mm_set1_epi16(0);
-
-
-			for(i=0; i<pixels*4; i+=8)
+			for (i = 0; i < pixels*4; i++)
 			{
-				__m128i mix_epi16;
-				__m128i B_epi16 = _mm_load_si128((__m128i *)Bptr);
-				__m128i C_epi16 = _mm_load_si128((__m128i *)Cptr);
-				__m128i D_epi16 = _mm_load_si128((__m128i *)Dptr);
-
-				__m128i tmp_epi16 = C_epi16;
-
-				Aptr+=8;
-				Bptr+=8;
-				Cptr+=8;
-				Dptr+=8;
-				Eptr+=8;
-
-
-				__m128i B_epi32a =  _mm_unpackhi_epi16(zero_epi16, B_epi16);
-				__m128i C_epi32a =  _mm_unpackhi_epi16(zero_epi16, C_epi16);
-				__m128i D_epi32a =  _mm_unpackhi_epi16(zero_epi16, D_epi16);
-																 
-				__m128i B_epi32b =  _mm_unpacklo_epi16(zero_epi16, B_epi16);
-				__m128i C_epi32b =  _mm_unpacklo_epi16(zero_epi16, C_epi16);
-				__m128i D_epi32b =  _mm_unpacklo_epi16(zero_epi16, D_epi16);
-
-				__m128 Baps = _mm_cvtepi32_ps(B_epi32a);
-				__m128 Caps = _mm_cvtepi32_ps(C_epi32a);
-				__m128 Daps = _mm_cvtepi32_ps(D_epi32a);
-
-				__m128 Bbps = _mm_cvtepi32_ps(B_epi32b);
-				__m128 Cbps = _mm_cvtepi32_ps(C_epi32b);
-				__m128 Dbps = _mm_cvtepi32_ps(D_epi32b);
-
-				Baps = _mm_mul_ps(Baps, a);
-				Caps = _mm_mul_ps(Caps, c);
-				Daps = _mm_mul_ps(Daps, a);
-
-				Bbps = _mm_mul_ps(Bbps, a);
-				Cbps = _mm_mul_ps(Cbps, c);
-				Dbps = _mm_mul_ps(Dbps, a);
-
-				Baps = _mm_add_ps(Baps, Caps);
-				Baps = _mm_add_ps(Baps, Daps);
-
-				Bbps = _mm_add_ps(Bbps, Cbps);
-				Bbps = _mm_add_ps(Bbps, Dbps);
-
-
-				C_epi32a = _mm_cvtps_epi32(Baps);
-				C_epi32b = _mm_cvtps_epi32(Bbps);
-
-
-				C_epi32a = _mm_srai_epi32(C_epi32a,16);
-				C_epi32b = _mm_srai_epi32(C_epi32b,16);
-
-				mix_epi16 = _mm_packs_epi32(C_epi32b,C_epi32a);
-				
-
-				tmp_epi16 = _mm_and_si128(tmp_epi16, maskA_epi16);
-				mix_epi16 = _mm_and_si128(mix_epi16, maskRGB_epi16);
-
-				mix_epi16 = _mm_add_epi16 (mix_epi16, tmp_epi16);
-
-
-				_mm_storeu_si128((__m128i *)output, mix_epi16); output+=8;
+				if ((i & 3) == 3)
+					output[i] = Cptr[i];
+				else
+				{
+					float s = (float)((uint32_t)(uint16_t)Bptr[i] << 16) * af
+						+ (float)((uint32_t)(uint16_t)Cptr[i] << 16) * cf
+						+ (float)((uint32_t)(uint16_t)Dptr[i] << 16) * af;
+					output[i] = cfhd_f32q16_to_s16(s);
+				}
 			}
 		}
 		else
@@ -2862,6 +2006,11 @@ void FastSharpeningBlurVW13A(short *Aptr,
 			memcpy(output, Cptr, pixels*3*2);
 		}
 	}
+}
+
+void FastSharpeningBlurVW13A(short *Aptr, short *Bptr, short *Cptr, short *Dptr, short *Eptr, int pitch, int edgenear, short *output, int pixels, float sharpness, int resolution, int channel_blend_type)
+{
+	g_cfhd_simd.fast_sharpening_blur_vw13a(Aptr, Bptr, Cptr, Dptr, Eptr, pitch, edgenear, output, pixels, sharpness, resolution, channel_blend_type);
 }
 
 
@@ -4650,7 +3799,7 @@ void VerticalOnlyDebayerLine(int width, int height, int linenum,
 
 
 
-void ColorDifference2Bayer(int width,
+void ColorDifference2Bayer_scalar(int width,
 						   unsigned short *srcptr,
 						   int bayer_pitch,
 						   int bayer_format)
@@ -4670,87 +3819,7 @@ void ColorDifference2Bayer(int width,
 	GD = BG + bayer_pitch/4;
 
 
-	__m128i gggggggg,ggggggg1,ggggggg2,rgrgrgrg,bgbgbgbg,gdgdgdgd;
-	__m128i rrrrrrrr,bbbbbbbb;
-	__m128i mid8192 = _mm_set1_epi16(8192);
-	//__m128i mid16384 = _mm_set1_epi16(16384);
-	//__m128i mid32768 = _mm_set1_epi16(32768);
-
-	__m128i overflowprotectRGB_epi16 = _mm_set1_epi16(0x7fff-0x3fff);
-	int sse2width = width & 0xfff8;
-
-
 	x = 0;
-	for(; x<sse2width; x+=8) //TODO SSE version
-	{
-		gggggggg = _mm_loadu_si128((__m128i *)G); G+=8;
-		rgrgrgrg = _mm_loadu_si128((__m128i *)RG); RG+=8;
-		bgbgbgbg = _mm_loadu_si128((__m128i *)BG); BG+=8;
-		gdgdgdgd = _mm_loadu_si128((__m128i *)GD); GD+=8;
-
-
-		gggggggg = _mm_srli_epi16(gggggggg, 2);// 0-16383 14bit unsigned
-		rgrgrgrg = _mm_srli_epi16(rgrgrgrg, 2);// 14bit unsigned
-		bgbgbgbg = _mm_srli_epi16(bgbgbgbg, 2);// 14bit unsigned
-		gdgdgdgd = _mm_srli_epi16(gdgdgdgd, 2);// 14bit unsigned
-
-		gdgdgdgd = _mm_subs_epi16(gdgdgdgd, mid8192);// -8191 to 8191 14bit signed
-
-		rrrrrrrr = _mm_subs_epi16(rgrgrgrg, mid8192);// -8191 to 8191 14bit signed
-		rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 1);		// -16382 to 16382 15bit signed
-		rrrrrrrr = _mm_adds_epi16(rrrrrrrr, gggggggg); // -16382 to 32767
-
-		bbbbbbbb = _mm_subs_epi16(bgbgbgbg, mid8192);// -8191 to 8191 14bit signed
-		bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 1);		// -16382 to 16382 15bit signed
-		bbbbbbbb = _mm_adds_epi16(bbbbbbbb, gggggggg); // -16382 to 32767
-
-		ggggggg1 = _mm_adds_epi16(gggggggg, gdgdgdgd);// -8191 to 8191 14bit signed
-
-		ggggggg2 = _mm_subs_epi16(gggggggg, gdgdgdgd);// -8191 to 8191 14bit signed
-
-		//limit to 0 to 16383
-		rrrrrrrr = _mm_adds_epi16(rrrrrrrr, overflowprotectRGB_epi16);
-		rrrrrrrr = _mm_subs_epu16(rrrrrrrr, overflowprotectRGB_epi16);
-		bbbbbbbb = _mm_adds_epi16(bbbbbbbb, overflowprotectRGB_epi16);
-		bbbbbbbb = _mm_subs_epu16(bbbbbbbb, overflowprotectRGB_epi16);
-		ggggggg1 = _mm_adds_epi16(ggggggg1, overflowprotectRGB_epi16);
-		ggggggg1 = _mm_subs_epu16(ggggggg1, overflowprotectRGB_epi16);
-		ggggggg2 = _mm_adds_epi16(ggggggg2, overflowprotectRGB_epi16);
-		ggggggg2 = _mm_subs_epu16(ggggggg2, overflowprotectRGB_epi16);
-
-		rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 2); // restore to 0 to 65535
-		bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 2); // restore to 0 to 65535
-		ggggggg1 = _mm_slli_epi16(ggggggg1, 2); // restore to 0 to 65535
-		ggggggg2 = _mm_slli_epi16(ggggggg2, 2); // restore to 0 to 65535
-
-		switch(bayer_format)
-		{
-		case BAYER_FORMAT_RED_GRN: //Red-grn phase
-			_mm_storeu_si128((__m128i *)lineA16, _mm_unpacklo_epi16(rrrrrrrr,ggggggg1)); lineA16+=8;
-			_mm_storeu_si128((__m128i *)lineA16, _mm_unpackhi_epi16(rrrrrrrr,ggggggg1)); lineA16+=8;
-			_mm_storeu_si128((__m128i *)lineB16, _mm_unpacklo_epi16(ggggggg2,bbbbbbbb)); lineB16+=8;
-			_mm_storeu_si128((__m128i *)lineB16, _mm_unpackhi_epi16(ggggggg2,bbbbbbbb)); lineB16+=8;
-			break;
-		case BAYER_FORMAT_GRN_RED:// grn-red
-			_mm_storeu_si128((__m128i *)lineA16, _mm_unpacklo_epi16(ggggggg1,rrrrrrrr)); lineA16+=8;
-			_mm_storeu_si128((__m128i *)lineA16, _mm_unpackhi_epi16(ggggggg1,rrrrrrrr)); lineA16+=8;
-			_mm_storeu_si128((__m128i *)lineB16, _mm_unpacklo_epi16(bbbbbbbb,ggggggg2)); lineB16+=8;
-			_mm_storeu_si128((__m128i *)lineB16, _mm_unpackhi_epi16(bbbbbbbb,ggggggg2)); lineB16+=8;
-			break;
-		case BAYER_FORMAT_GRN_BLU:
-			_mm_storeu_si128((__m128i *)lineA16, _mm_unpacklo_epi16(ggggggg1,bbbbbbbb)); lineA16+=8;
-			_mm_storeu_si128((__m128i *)lineA16, _mm_unpackhi_epi16(ggggggg1,bbbbbbbb)); lineA16+=8;
-			_mm_storeu_si128((__m128i *)lineB16, _mm_unpacklo_epi16(rrrrrrrr,ggggggg2)); lineB16+=8;
-			_mm_storeu_si128((__m128i *)lineB16, _mm_unpackhi_epi16(rrrrrrrr,ggggggg2)); lineB16+=8;
-			break;
-		case BAYER_FORMAT_BLU_GRN:
-			_mm_storeu_si128((__m128i *)lineA16, _mm_unpacklo_epi16(bbbbbbbb,ggggggg1)); lineA16+=8;
-			_mm_storeu_si128((__m128i *)lineA16, _mm_unpackhi_epi16(bbbbbbbb,ggggggg1)); lineA16+=8;
-			_mm_storeu_si128((__m128i *)lineB16, _mm_unpacklo_epi16(ggggggg2,rrrrrrrr)); lineB16+=8;
-			_mm_storeu_si128((__m128i *)lineB16, _mm_unpackhi_epi16(ggggggg2,rrrrrrrr)); lineB16+=8;
-			break;
-		}
-	}
 
 	for(; x<width; x++)
 	{
@@ -4811,6 +3880,11 @@ void ColorDifference2Bayer(int width,
 	}
 
 	memcpy(bayerptr, buffer, bayer_pitch*2);
+}
+
+void ColorDifference2Bayer(int width, unsigned short *srcptr, int bayer_pitch, int bayer_format)
+{
+	g_cfhd_simd.color_difference_2_bayer(width, srcptr, bayer_pitch, bayer_format);
 }
 
 

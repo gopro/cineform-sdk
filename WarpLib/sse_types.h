@@ -22,6 +22,7 @@
 #ifndef SSE_TYPES_H
 #define SSE_TYPES_H
 
+#ifdef USE_SSE
 #include "emmintrin.h"
 
 typedef union
@@ -32,6 +33,7 @@ typedef union
     unsigned char      cdata[16];
     __m128i            m128;
 } m128i;
+#endif
 
 #endif /* SSE_TYPES_H */
 

@@ -277,7 +277,8 @@ void FilterFrameRuns8u(PIXEL8U *frame, int frame_pitch,
 					   PIXEL *buffer, size_t buffer_size,
 					   int offset,
 					   int quantization[IMAGE_NUM_BANDS],
-					   int num_runs[IMAGE_NUM_BANDS]);
+					   int num_runs[IMAGE_NUM_BANDS],
+					   int midpoint_prequant);
 
 // Apply the frame (temporal and horizontal) transform and quantize the highpass bands
 void FilterFrameQuant16s(PIXEL *frame, int frame_pitch,
@@ -288,7 +289,8 @@ void FilterFrameQuant16s(PIXEL *frame, int frame_pitch,
 						 ROI roi, int input_scale,
 						 PIXEL *buffer, size_t buffer_size,
 						 int offset,
-						 int quantization[IMAGE_NUM_BANDS]);
+						 int quantization[IMAGE_NUM_BANDS],
+						 int midpoint_prequant);
 
 void InvertFrameTo8u(PIXEL *lowlow_band, int lowlow_pitch,
 					 PIXEL *lowhigh_band, int lowhigh_pitch,

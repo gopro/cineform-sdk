@@ -21,6 +21,7 @@
 
 
 #include "config.h"
+#include "cfhd_simd.h"
 #include "timing.h"
 
 #ifdef _WIN32
@@ -34,7 +35,6 @@
 #include <assert.h>
 #include <memory.h>
 
-#include <emmintrin.h>
 
 #include "dump.h"
 #include "encoder.h"
@@ -81,9 +81,6 @@
 #endif
 #ifndef TIMING
 #define TIMING (1 && _TIMING)
-#endif
-#ifndef XMMOPT
-#define XMMOPT (1 && _XMMOPT)
 #endif
 #ifndef DUMP
 #define DUMP   (0 && _DUMP)
@@ -236,6 +233,8 @@ uint32_t gencrc(unsigned char *buf, int len)
 void InitEncoder(ENCODER *encoder, FILE *logfile, CODESET *cs)
 {
 	int i; 
+
+	cfhd_simd_init();
 
 	// Clear everything then set the logfile
 	memset(encoder, 0, sizeof(ENCODER));

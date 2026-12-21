@@ -23,10 +23,21 @@
 #ifndef _CPUID_H
 #define _CPUID_H
 
+#include <stdint.h>
+
 #define _CPU_FEATURE_MMX    0x0001
 #define _CPU_FEATURE_SSE    0x0002
 #define _CPU_FEATURE_SSE2   0x0004
 #define _CPU_FEATURE_3DNOW  0x0008
+
+/* Architecture-neutral runtime SIMD capability flags */
+#define CFHD_CPU_SCALAR     0u
+#define CFHD_CPU_SSE2       (1u << 0)
+#define CFHD_CPU_SSSE3      (1u << 1)
+#define CFHD_CPU_SSE41      (1u << 2)
+#define CFHD_CPU_AVX        (1u << 3)
+#define CFHD_CPU_AVX2       (1u << 4)
+#define CFHD_CPU_NEON       (1u << 5)
 
 #define _MAX_VNAME_LEN  13
 #define _MAX_MNAME_LEN  30
@@ -36,6 +47,7 @@ extern "C" {
 #endif
 	
 int GetProcessorCount();
+uint32_t cfhd_cpu_caps(void);
 
 #ifdef __cplusplus
 }

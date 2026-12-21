@@ -29,7 +29,6 @@
 #endif
 
 #define TIMING (1 && _TIMING)
-#define XMMOPT (1 && _XMMOPT)
 #define ASMOPT (1 && _ASMOPT)
 
 //#include <stddef.h>
@@ -904,52 +903,11 @@ void PutBits(BITSTREAM *stream, uint32_t  wBits, int nBits)
 #else
 
 
-#if _PROCESSOR_DISPATCH
-
-__declspec(cpu_dispatch(Pentium_4,Generic))
-
-void PutLong(BITSTREAM *stream, uint32_t  word)
-{
-	// Stub routine for processor specific dispatch
-}
-#endif
 
 
-#if _PROCESSOR_GENERIC
-
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Generic))
-#endif
-
-// Insert a longword into the bitstream
-void PutLong(BITSTREAM *stream, uint32_t  word)
-{
-	const int nWordsPerLong = sizeof(uint32_t )/sizeof(uint8_t );
-	uint32_t  *lpCurrentWord = (uint32_t  *)(stream->lpCurrentWord);
-	int nWordsUsed = stream->nWordsUsed + nWordsPerLong;
-
-	// Check that there is room in the block for the int32_t word
-	assert(nWordsUsed <= stream->dwBlockLength);
-	if (nWordsUsed <= stream->dwBlockLength) {
-		//*(lpCurrentWord++) = _bswap(word);
-		*(lpCurrentWord++) = SwapInt32NtoB(word);
-		stream->lpCurrentWord = (uint8_t  *)lpCurrentWord;
-		stream->nWordsUsed = nWordsUsed;
-	}
-	else
-	{
-		stream->error = BITSTREAM_ERROR_OVERFLOW;
-	}
-}
-
-#endif
 
 
-#if _PROCESSOR_PENTIUM_4
 
-#if _PROCESSOR_DISPATCH
-__declspec(cpu_specific(Pentium_4))
-#endif
 
 // Insert a longword into the bitstream
 void PutLong(BITSTREAM *stream, uint32_t  word)
@@ -978,7 +936,6 @@ void PutLong(BITSTREAM *stream, uint32_t  word)
 	}
 }
 
-#endif
 
 
 #if _BITSTREAM_BUFFER_BYTE

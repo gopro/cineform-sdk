@@ -24,16 +24,17 @@
 
 #include <stdlib.h>
 
+// Aligned allocation and cache hints.  Deliberately not <emmintrin.h>: naming
+// an instruction set just to allocate a buffer is how every translation unit
+// ended up depending on SSE2, including the ones with no vector code.
+#include "../Common/cfhd_port.h"
+
 // Enable overlay text and graphics using Cairo
 #ifndef _GRAPHICS
 #define _GRAPHICS	0
 #endif
 
 #ifdef _WIN32
- #ifndef DEBUG_ALLOCS
- #define DEBUG_ALLOCS	1
- #endif
-
  #ifndef FORCEINLINE
  #define FORCEINLINE __forceinline
  #endif
@@ -46,10 +47,7 @@
 #define _NEW_DECODER 1
 #endif
 
-// Enable use of multimedia instructions for code optimization
-#ifndef _XMMOPT
-#define _XMMOPT 1
-#endif
+// Enable use of x86 SIMD instructions for code optimization (x86/x64 only)
 
 #ifndef _MAX_CPUS
 #define _MAX_CPUS 32
@@ -100,40 +98,6 @@
 // Default memory alignment
 #define _MEMORY_ALIGNMENT		16
 
-#if 1 
-
-	// Control compilation of code for different processors
-	#ifndef _PROCESSOR_DISPATCH
-	#define _PROCESSOR_DISPATCH		0
-	#endif
-
-	// Select what processor specific code is generated
-	#ifndef _PROCESSOR_GENERIC
-	#define _PROCESSOR_GENERIC		0
-	#endif
-
-	#ifndef _PROCESSOR_PENTIUM_4
-	#define _PROCESSOR_PENTIUM_4	1
-	#endif
-
-#else // Enable support for P3/Athlon - likely too old to work
-
-	// Control compilation of code for different processors
-	#ifndef _PROCESSOR_DISPATCH
-	#define _PROCESSOR_DISPATCH		1
-	#endif
-
-	// Select what processor specific code is generated
-	#ifndef _PROCESSOR_GENERIC
-	#define _PROCESSOR_GENERIC		1
-	#endif
-
-	#ifndef _PROCESSOR_PENTIUM_4
-	#define _PROCESSOR_PENTIUM_4	1
-	#endif
-
-#endif
-
 //TODO: Enable use of the new memory allocator functions be default
 
 // Enable or disable use of the new memory allocator functions
@@ -180,68 +144,18 @@ extern void _ae_aligned_free(void *);
 
 #else
 
-/* for debugging */
-#if DEBUG_ALLOCS  //TODO For some reason _mm_malloc is not freeing correctly under certain conditions (4K transcodes.)
-static void *_mm_malloc22(size_t size, size_t align)
-{
-	size_t newsize = size + align + 16;
-	char *ptr = 0, *bptr = (char *)malloc(newsize);
-	if(bptr)
-	{
-		size_t lptr,*lptr2;
-
-		ptr = bptr;
-		ptr += align+16;
-		lptr = (size_t)ptr;
-		lptr &= ~(align-1);
-		ptr = (char *)lptr;
-		lptr2 = (size_t *)lptr;
-		lptr2--;
-		*lptr2 = (size_t)bptr;
-		lptr2--;
-		*lptr2 = (size_t)bptr;
-	}
-	return ptr;
-}
-static void _mm_free22(void *addr)
-{
-	size_t *lptr1,*lptr2,*lptr = (size_t*)addr;
-	lptr--;
-	lptr1 = lptr;
-	lptr--;
-	lptr2 = lptr;
-	
-	if(*lptr1 == *lptr2 && (size_t)*lptr1 < (size_t)addr && ((size_t)*lptr1 + 1024)> (size_t)addr)
-		free((void*)*lptr1);
-	else
-	{
-		return;
-	}
-}
-#endif
-
-#ifdef __APPLE__
-static void *malloc22(size_t size, size_t align)
-{
-	return malloc(size);
-}
-#endif
-
+// Plain allocation
 #define MEMORY_ALLOC			malloc
 #define MEMORY_FREE				free
 
-#if DEBUG_ALLOCS
-  #define MEMORY_ALIGNED_ALLOC	_mm_malloc22
-  #define MEMORY_ALIGNED_FREE	_mm_free22
-#else
-	#ifdef __APPLE__
-	#define MEMORY_ALIGNED_ALLOC	malloc22
-	#define MEMORY_ALIGNED_FREE		free
-	#else
-	#define MEMORY_ALIGNED_ALLOC	_mm_malloc
-	#define MEMORY_ALIGNED_FREE		_mm_free
-	#endif 
-#endif
+// Aligned allocation, for the band rows that the kernels read with aligned
+// loads.  cfhd_aligned_free() must release anything allocated this way.  This
+// replaces three per-platform variants: _mm_malloc()/_mm_free(), a Windows-only
+// malloc() stand-in whose free() silently leaked when the two copies of the
+// base pointer it stored did not agree, and a macOS variant that called malloc()
+// and so ignored the requested alignment while the kernels kept assuming it.
+#define MEMORY_ALIGNED_ALLOC		cfhd_aligned_alloc
+#define MEMORY_ALIGNED_FREE			cfhd_aligned_free
 
 #define MEMORY_ALIGNED_CACHE_RELEAE
 

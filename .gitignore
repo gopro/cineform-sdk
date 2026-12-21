@@ -33,6 +33,10 @@
 *.zip
 *.rar
 
+# Python helpers
+__pycache__/
+*.cod
+
 # Folders
 *build*
 *.dir

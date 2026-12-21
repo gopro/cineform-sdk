@@ -1,5 +1,5 @@
 # CMakeLists.txt
-cmake_minimum_required (VERSION 3.5.1)
+cmake_minimum_required (VERSION 3.10)
 project (CineFormSDK)
 
 # Build settings
@@ -36,6 +36,10 @@ string(STRIP ${ADDITIONAL_LIBS} ADDITIONAL_LIBS)
 
 include_directories("Common" "Tables" "Codec" "ConvertLib" "WarpLib" "Example")
 file(GLOB CODEC_SOURCES "Codec/*.c" "Codec/*.h" "Codec/*.cpp" "WarpLib/*.c" "WarpLib/*.h" )
+if (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|i.86|x86)$")
+	file(GLOB CODEC_X86_SOURCES "Codec/arch/x86/*.c" "Codec/arch/x86/*.cpp" "Codec/arch/x86/*.h")
+	list(APPEND CODEC_SOURCES ${CODEC_X86_SOURCES})
+endif ()
 file(GLOB ENCODER_SOURCES "EncoderSDK/*.cpp" "Common/*.h")
 file(GLOB DECODER_SOURCES "DecoderSDK/*.cpp" "Common/*.h" "WarpLib/*.c" "WarpLib/*.h" "ConvertLib/*.cpp" "ConvertLib/*.h" )
 file(GLOB EXAMPLE_SOURCE "Example/*.cpp" "Example/*.h" )

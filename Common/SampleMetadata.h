@@ -19,6 +19,7 @@
 *
 */
 #pragma once
+#include "cfhd_port.h"			// aligned allocation
 #define MAX_OVERRIDE_SIZE	16384
 class CSampleMetadata
 {
@@ -156,7 +157,7 @@ public:
   #ifdef __APPLE__
 		return malloc(size);
   #else
-		return _mm_malloc(size, alignment);
+		return cfhd_aligned_alloc(size, alignment);
   #endif
 #else
         int     memerror;
@@ -184,7 +185,7 @@ public:
 #if __APPLE__
         free(block);
 #else
-		_mm_free(block);
+		cfhd_aligned_free(block);
 #endif
 	}
 

@@ -20,15 +20,14 @@
 */
 #include <stdint.h>
 #include <stdbool.h>
-#include <emmintrin.h>		// SSE2 intrinsics
+#include "config.h"
+#include "cfhd_simd.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "config.h"
 #include "RGB2YUV.h"
 
 #define BITSUSED	13
-#define SSE2		1
 
 /*
 const int tweak_CG709[9] = {3,8,3,-3,0,1,1,-3,0};
@@ -79,90 +78,13 @@ void LoadTweak()
 }
 */
 
-void ChunkyRGB16toPlanarRGB16(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
+void ChunkyRGB16toPlanarRGB16_scalar(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
 	unsigned short *sptr = in_rgb16;
 	bool unaligned = ((uintptr_t)out_rgb16) & 0x0F;
 
-#if SSE2 && 1
-	__m128i rrrrrrrr = _mm_set1_epi16(0);
-	__m128i gggggggg = _mm_set1_epi16(0);
-	__m128i bbbbbbbb = _mm_set1_epi16(0);
-	if (unaligned)
-	{
-		for(;x<width8; x+=8)
-		{
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[0], 0);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[1], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[2], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[3], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[4], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[5], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[6], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[7], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[8], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[9], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[10], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[11], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[12], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[13], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[14], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[15], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[16], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[17], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[18], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[19], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[20], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[21], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[22], 7);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[23], 7);
-
-			sptr += 24;
-			
-			_mm_storeu_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-		}
-	}
-	else
-	{
-		for(;x<width8; x+=8)
-		{
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[0], 0);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[1], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[2], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[3], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[4], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[5], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[6], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[7], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[8], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[9], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[10], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[11], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[12], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[13], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[14], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[15], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[16], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[17], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[18], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[19], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[20], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, sptr[21], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, sptr[22], 7);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, sptr[23], 7);
-
-			sptr += 24;
-			
-			_mm_store_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-		}
-	}
-#endif
 	for(; x<width; x++)
 	{
 		out_rgb16[x] = in_rgb16[x*3+0];
@@ -171,99 +93,19 @@ void ChunkyRGB16toPlanarRGB16(unsigned short *in_rgb16, unsigned short *out_rgb1
 	}
 }
 
+void ChunkyRGB16toPlanarRGB16(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.chunky_rgb16to_planar_rgb16(in_rgb16, out_rgb16, width);
+}
 
-void ChunkyRGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+
+void ChunkyRGB8toPlanarRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
 	unsigned char *bptr = in_rgb8;
 	bool unaligned = ((uintptr_t)out_rgb16) & 0x0F;
 
-#if (SSE2 && 1)
-	__m128i rrrrrrrr = _mm_set1_epi16(0);
-	__m128i gggggggg = _mm_set1_epi16(0);
-	__m128i bbbbbbbb = _mm_set1_epi16(0);
-	if (unaligned)
-	{
-		for(;x<width8; x+=8)
-		{
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[0], 0);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[1], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[2], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[3], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[4], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[5], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[6], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[7], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[8], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[9], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[10], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[11], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[12], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[13], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[14], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[15], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[16], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[17], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[18], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[19], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[20], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[21], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[22], 7);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[23], 7);
-
-			bptr += 24;
-
-			rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 8);
-			gggggggg = _mm_slli_epi16(gggggggg, 8);
-			bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 8);
-			
-			_mm_storeu_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-		}
-	}
-	else
-	{
-		for(;x<width8; x+=8)
-		{
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[0], 0);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[1], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[2], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[3], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[4], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[5], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[6], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[7], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[8], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[9], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[10], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[11], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[12], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[13], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[14], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[15], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[16], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[17], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[18], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[19], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[20], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[21], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[22], 7);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[23], 7);
-
-			bptr += 24;
-
-			rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 8);
-			gggggggg = _mm_slli_epi16(gggggggg, 8);
-			bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 8);
-			
-			_mm_store_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-		}
-	}
-#endif
 	for(; x<width; x++)
 	{
 		out_rgb16[x] = in_rgb8[x*3+0]<<8;
@@ -272,48 +114,19 @@ void ChunkyRGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, 
 	}
 }
 
+void ChunkyRGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.chunky_rgb8to_planar_rgb16(in_rgb8, out_rgb16, width);
+}
 
 
 
-void ChunkyRGB8toChunkyRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+
+void ChunkyRGB8toChunkyRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width16 = (width*3) & 0xfff0;
 	//unsigned char *bptr = in_rgb8;
-	__m128i rgb8;
-	__m128i rgb16A;
-	__m128i rgb16B;
-	__m128i zero_si128 = _mm_setzero_si128();
-	bool unaligned = (((uintptr_t)out_rgb16) & 0x0F) || (((uintptr_t)in_rgb8) & 0x0F);
-
-#if (SSE2 && 1)
-	if (unaligned)
-	{
-		for(;x<width16; x+=16)
-		{
-			rgb8 = _mm_loadu_si128((__m128i *)&in_rgb8[x]);
-
-			rgb16A = _mm_unpacklo_epi8(zero_si128, rgb8);
-			rgb16B = _mm_unpackhi_epi8(zero_si128, rgb8);
-			
-			_mm_storeu_si128((__m128i *)&out_rgb16[x], rgb16A);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+8], rgb16B);
-		}
-	}
-	else
-	{
-		for(;x<width16; x+=16)
-		{
-			rgb8 = _mm_load_si128((__m128i *)&in_rgb8[x]);
-
-			rgb16A = _mm_unpacklo_epi8(zero_si128, rgb8);
-			rgb16B = _mm_unpackhi_epi8(zero_si128, rgb8);
-			
-			_mm_store_si128((__m128i *)&out_rgb16[x], rgb16A);
-			_mm_store_si128((__m128i *)&out_rgb16[x+8], rgb16B);
-		}
-	}
-#endif
 	for(; x<width*3; x++)
 	{
 		out_rgb16[x] = in_rgb8[x+0]<<8;
@@ -322,99 +135,41 @@ void ChunkyRGB8toChunkyRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, 
 	}
 }
 
+void ChunkyRGB8toChunkyRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.chunky_rgb8to_chunky_rgb16(in_rgb8, out_rgb16, width);
+}
+
+
+void ChunkyBGR8toPlanarRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
+	int x=0;
+	int width8 = width & 0xfff8;
+	unsigned char *bptr = in_rgb8;
+	bool unaligned = ((uintptr_t)out_rgb16) & 0x0F;
+
+	for(; x<width; x++)
+	{
+		out_rgb16[x] = in_rgb8[x*3+2]<<8;
+		out_rgb16[x+width] = in_rgb8[x*3+1]<<8;
+		out_rgb16[x+width*2] = in_rgb8[x*3+0]<<8;
+	}
+}
 
 void ChunkyBGR8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
+	g_cfhd_simd.chunky_bgr8to_planar_rgb16(in_rgb8, out_rgb16, width);
+}
+
+
+
+void ChunkyBGRA8toPlanarRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
 	int x=0;
 	int width8 = width & 0xfff8;
 	unsigned char *bptr = in_rgb8;
 	bool unaligned = ((uintptr_t)out_rgb16) & 0x0F;
 
-#if SSE2 && 1
-	__m128i rrrrrrrr = _mm_set1_epi16(0);
-	__m128i gggggggg = _mm_set1_epi16(0);
-	__m128i bbbbbbbb = _mm_set1_epi16(0);
-	if(unaligned)
-	{
-		for(;x<width8; x+=8)
-		{
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[0], 0);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[1], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[2], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[3], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[4], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[5], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[6], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[7], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[8], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[9], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[10], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[11], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[12], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[13], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[14], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[15], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[16], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[17], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[18], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[19], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[20], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[21], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[22], 7);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[23], 7);
-
-			bptr += 24;
-
-			rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 8);
-			gggggggg = _mm_slli_epi16(gggggggg, 8);
-			bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 8);
-			
-			_mm_storeu_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-		}
-	}
-	else
-	{
-		for(;x<width8; x+=8)
-		{
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[0], 0);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[1], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[2], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[3], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[4], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[5], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[6], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[7], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[8], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[9], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[10], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[11], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[12], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[13], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[14], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[15], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[16], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[17], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[18], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[19], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[20], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[21], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[22], 7);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[23], 7);
-
-			bptr += 24;
-
-			rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 8);
-			gggggggg = _mm_slli_epi16(gggggggg, 8);
-			bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 8);
-			
-			_mm_store_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-		}
-	}
-#endif
 	for(; x<width; x++)
 	{
 		out_rgb16[x] = in_rgb8[x*3+2]<<8;
@@ -422,215 +177,21 @@ void ChunkyBGR8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, 
 		out_rgb16[x+width*2] = in_rgb8[x*3+0]<<8;
 	}
 }
-
-
 
 void ChunkyBGRA8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
-	int x=0;
-	int width8 = width & 0xfff8;
-	unsigned char *bptr = in_rgb8;
-	bool unaligned = ((uintptr_t)out_rgb16) & 0x0F;
-
-#if (SSE2 && 1)
-	__m128i rrrrrrrr = _mm_set1_epi16(0);
-	__m128i gggggggg = _mm_set1_epi16(0);
-	__m128i bbbbbbbb = _mm_set1_epi16(0);
-	if (unaligned)
-	{
-		for(;x<width8; x+=8)
-		{
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[0], 0); //b
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[1], 0); //g
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[2], 0); //r (skip a)
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[4], 1); //b
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[5], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[6], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[8], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[9], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[10], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[12], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[13], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[14], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[16], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[17], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[18], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[20], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[21], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[22], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[24], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[25], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[26], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[28], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[29], 7);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[30], 7);
-
-			bptr += 32;
-
-			rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 8);
-			gggggggg = _mm_slli_epi16(gggggggg, 8);
-			bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 8);
-			
-			_mm_storeu_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-		}
-	}
-	else
-	{
-		for(;x<width8; x+=8)
-		{
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[0], 0);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[1], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[2], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[4], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[5], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[6], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[8], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[9], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[10], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[12], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[13], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[14], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[16], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[17], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[18], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[20], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[21], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[22], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[24], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[25], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[26], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[28], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[29], 7);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[30], 7);
-
-			bptr += 32;
-
-			rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 8);
-			gggggggg = _mm_slli_epi16(gggggggg, 8);
-			bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 8);
-			
-			_mm_store_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-		}
-	}
-#endif
-	for(; x<width; x++)
-	{
-		out_rgb16[x] = in_rgb8[x*3+2]<<8;
-		out_rgb16[x+width] = in_rgb8[x*3+1]<<8;
-		out_rgb16[x+width*2] = in_rgb8[x*3+0]<<8;
-	}
+	g_cfhd_simd.chunky_bgra8to_planar_rgb16(in_rgb8, out_rgb16, width);
 }
 
 
 
-void ChunkyARGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+void ChunkyARGB8toPlanarRGB16_scalar(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
 	unsigned char *bptr = in_rgb8;
 	bool unaligned = ((uintptr_t)out_rgb16) & 0x0F;
 
-#if SSE2 && 1
-	__m128i rrrrrrrr = _mm_set1_epi16(0);
-	__m128i gggggggg = _mm_set1_epi16(0);
-	__m128i bbbbbbbb = _mm_set1_epi16(0);
-	if(unaligned)
-	{
-		for(;x<width8; x+=8)
-		{
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[1], 0); //(skip a) then r
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[2], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[3], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[5], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[6], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[7], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[9], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[10], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[11], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[13], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[14], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[15], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[17], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[18], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[19], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[21], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[22], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[23], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[25], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[26], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[27], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[29], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[30], 7);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[31], 7);
-
-			bptr += 32;
-
-			rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 8);
-			gggggggg = _mm_slli_epi16(gggggggg, 8);
-			bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 8);
-
-//#ifdef _WIN32 // is QT32 mode different on the PC?
-			_mm_storeu_si128((__m128i *)&out_rgb16[x], bbbbbbbb);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_storeu_si128((__m128i *)&out_rgb16[x+width*2], rrrrrrrr);
-//#else
-//			_mm_storeu_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-//			_mm_storeu_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-//			_mm_storeu_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-//#endif		
-		}
-	}
-	else
-	{
-		for(;x<width8; x+=8)
-		{
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[1], 0);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[2], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[3], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[5], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[6], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[7], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[9], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[10], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[11], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[13], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[14], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[15], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[17], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[18], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[19], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[21], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[22], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[23], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[25], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[26], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[27], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, bptr[29], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, bptr[30], 7);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, bptr[31], 7);
-
-			bptr += 32;
-
-			rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 8);
-			gggggggg = _mm_slli_epi16(gggggggg, 8);
-			bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 8);
-
-//#ifdef _WIN32 // is QT32 mode different on the PC?
-			_mm_store_si128((__m128i *)&out_rgb16[x], bbbbbbbb);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-			_mm_store_si128((__m128i *)&out_rgb16[x+width*2], rrrrrrrr);
-//#else			
-//			_mm_store_si128((__m128i *)&out_rgb16[x], rrrrrrrr);
-//			_mm_store_si128((__m128i *)&out_rgb16[x+width], gggggggg);
-//			_mm_store_si128((__m128i *)&out_rgb16[x+width*2], bbbbbbbb);
-//#endif
-		}
-	}
-#endif
 	for(; x<width; x++)
 	{
 		out_rgb16[x] = in_rgb8[x*3+1]<<8; //r
@@ -639,91 +200,19 @@ void ChunkyARGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16,
 	}
 }
 
+void ChunkyARGB8toPlanarRGB16(unsigned char *in_rgb8, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.chunky_argb8to_planar_rgb16(in_rgb8, out_rgb16, width);
+}
 
-void PlanarRGB16toChunkyRGB16(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
+
+void PlanarRGB16toChunkyRGB16_scalar(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
 	unsigned short *sptr = out_rgb16;
 	bool unaligned = ((uintptr_t)in_rgb16) & 0x0F;
 
-#if (SSE2 && 1)
-	__m128i rrrrrrrr;
-	__m128i gggggggg;
-	__m128i bbbbbbbb;
-	if(unaligned)
-	{
-		for(;x<width8; x+=8)
-		{
-			rrrrrrrr = _mm_loadu_si128((__m128i *)&in_rgb16[x]);
-			gggggggg = _mm_loadu_si128((__m128i *)&in_rgb16[x+width]);
-			bbbbbbbb = _mm_loadu_si128((__m128i *)&in_rgb16[x+width*2]);
-
-			sptr[0] = _mm_extract_epi16(rrrrrrrr, 0);
-			sptr[1] = _mm_extract_epi16(gggggggg, 0);
-			sptr[2] = _mm_extract_epi16(bbbbbbbb, 0);
-			sptr[3] = _mm_extract_epi16(rrrrrrrr, 1);
-			sptr[4] = _mm_extract_epi16(gggggggg, 1);
-			sptr[5] = _mm_extract_epi16(bbbbbbbb, 1);
-			sptr[6] = _mm_extract_epi16(rrrrrrrr, 2);
-			sptr[7] = _mm_extract_epi16(gggggggg, 2);
-			sptr[8] = _mm_extract_epi16(bbbbbbbb, 2);
-			sptr[9] = _mm_extract_epi16(rrrrrrrr, 3);
-			sptr[10] = _mm_extract_epi16(gggggggg, 3);
-			sptr[11] = _mm_extract_epi16(bbbbbbbb, 3);
-			sptr[12] = _mm_extract_epi16(rrrrrrrr, 4);
-			sptr[13] = _mm_extract_epi16(gggggggg, 4);
-			sptr[14] = _mm_extract_epi16(bbbbbbbb, 4);
-			sptr[15] = _mm_extract_epi16(rrrrrrrr, 5);
-			sptr[16] = _mm_extract_epi16(gggggggg, 5);
-			sptr[17] = _mm_extract_epi16(bbbbbbbb, 5);
-			sptr[18] = _mm_extract_epi16(rrrrrrrr, 6);
-			sptr[19] = _mm_extract_epi16(gggggggg, 6);
-			sptr[20] = _mm_extract_epi16(bbbbbbbb, 6);
-			sptr[21] = _mm_extract_epi16(rrrrrrrr, 7);
-			sptr[22] = _mm_extract_epi16(gggggggg, 7);
-			sptr[23] = _mm_extract_epi16(bbbbbbbb, 7);
-
-			sptr += 24;
-		}
-	}
-	else
-	{
-		for(;x<width8; x+=8)
-		{
-			rrrrrrrr = _mm_load_si128((__m128i *)&in_rgb16[x]);
-			gggggggg = _mm_load_si128((__m128i *)&in_rgb16[x+width]);
-			bbbbbbbb = _mm_load_si128((__m128i *)&in_rgb16[x+width*2]);
-
-			sptr[0] = _mm_extract_epi16(rrrrrrrr, 0);
-			sptr[1] = _mm_extract_epi16(gggggggg, 0);
-			sptr[2] = _mm_extract_epi16(bbbbbbbb, 0);
-			sptr[3] = _mm_extract_epi16(rrrrrrrr, 1);
-			sptr[4] = _mm_extract_epi16(gggggggg, 1);
-			sptr[5] = _mm_extract_epi16(bbbbbbbb, 1);
-			sptr[6] = _mm_extract_epi16(rrrrrrrr, 2);
-			sptr[7] = _mm_extract_epi16(gggggggg, 2);
-			sptr[8] = _mm_extract_epi16(bbbbbbbb, 2);
-			sptr[9] = _mm_extract_epi16(rrrrrrrr, 3);
-			sptr[10] = _mm_extract_epi16(gggggggg, 3);
-			sptr[11] = _mm_extract_epi16(bbbbbbbb, 3);
-			sptr[12] = _mm_extract_epi16(rrrrrrrr, 4);
-			sptr[13] = _mm_extract_epi16(gggggggg, 4);
-			sptr[14] = _mm_extract_epi16(bbbbbbbb, 4);
-			sptr[15] = _mm_extract_epi16(rrrrrrrr, 5);
-			sptr[16] = _mm_extract_epi16(gggggggg, 5);
-			sptr[17] = _mm_extract_epi16(bbbbbbbb, 5);
-			sptr[18] = _mm_extract_epi16(rrrrrrrr, 6);
-			sptr[19] = _mm_extract_epi16(gggggggg, 6);
-			sptr[20] = _mm_extract_epi16(bbbbbbbb, 6);
-			sptr[21] = _mm_extract_epi16(rrrrrrrr, 7);
-			sptr[22] = _mm_extract_epi16(gggggggg, 7);
-			sptr[23] = _mm_extract_epi16(bbbbbbbb, 7);
-
-			sptr += 24;
-		}
-	}
-#endif
 	for(; x<width; x++)
 	{
 		out_rgb16[x*3+0] = in_rgb16[x];
@@ -732,8 +221,13 @@ void PlanarRGB16toChunkyRGB16(unsigned short *in_rgb16, unsigned short *out_rgb1
 	}
 }
 
+void PlanarRGB16toChunkyRGB16(unsigned short *in_rgb16, unsigned short *out_rgb16, int width)
+{
+	g_cfhd_simd.planar_rgb16to_chunky_rgb16(in_rgb16, out_rgb16, width);
+}
 
-void PlanarYUV16toChannelYUYV16(unsigned short *in_YUV, unsigned short *planar_output[], int width, int colorspace, int shift)
+
+void PlanarYUV16toChannelYUYV16_scalar(unsigned short *in_YUV, unsigned short *planar_output[], int width, int colorspace, int shift)
 {
 	int x=0;
 	int width16 = width & 0xfff0;
@@ -741,143 +235,6 @@ void PlanarYUV16toChannelYUYV16(unsigned short *in_YUV, unsigned short *planar_o
 	unsigned short *Uptr = planar_output[1];
 	unsigned short *Vptr = planar_output[2];
 
-#if SSE2 && 1
-	__m128i yyyyyyyy,yyyyyyy2;
-	__m128i uuuuuuuu,uuuuuuu2;
-	__m128i vvvvvvvv,vvvvvvv2;
-	const __m128i mask_epi32 = _mm_set1_epi32(0x0000ffff);
-
-	if(0 && colorspace & COLOR_SPACE_422_TO_444) // TODO : Fix, seems to produce green-tinted frames
-	{
-		int lastU0, lastV0;
-
-		// 4:4:4 to 4:2:2 // U = (U1+2.U2+U3)/4 (correct centre weighting)
-		for(;x<width16;x+=16)
-		{
-			__m128i y1_output_epi16;
-			__m128i y2_output_epi16;
-			__m128i u1_output_epi16;
-			__m128i u2_output_epi16;
-			__m128i v1_output_epi16;
-			__m128i v2_output_epi16;
-			__m128i double1_epi16;
-			__m128i double2_epi16;
-			__m128i left1_epi16;
-			__m128i left2_epi16;
-			__m128i right1_epi16;
-			__m128i right2_epi16;
-			
-			y1_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x]);
-			u1_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+width]);
-			v1_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+width*2]);
-			y2_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+8]);
-			u2_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+8+width]);
-			v2_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+8+width*2]);
-
-			u1_output_epi16 = _mm_srli_epi16(u1_output_epi16,2);
-			v1_output_epi16 = _mm_srli_epi16(v1_output_epi16,2);	
-			u2_output_epi16 = _mm_srli_epi16(u2_output_epi16,2);
-			v2_output_epi16 = _mm_srli_epi16(v2_output_epi16,2);		
-
-			if(x == 0)
-			{
-				lastU0 = _mm_extract_epi16(u1_output_epi16, 0);
-				lastV0 = _mm_extract_epi16(v1_output_epi16, 0);
-			}
-
-			double1_epi16 = _mm_adds_epu16(u1_output_epi16, u1_output_epi16);
-			double2_epi16 = _mm_adds_epu16(u2_output_epi16, u2_output_epi16);
-			left1_epi16 = _mm_slli_si128(u1_output_epi16, 2);
-			left2_epi16 = _mm_slli_si128(u2_output_epi16, 2);
-			left1_epi16 = _mm_insert_epi16(left1_epi16, lastU0, 0);	
-			left2_epi16 = _mm_insert_epi16(left2_epi16, _mm_extract_epi16(u1_output_epi16, 7), 0);	
-			right1_epi16 = _mm_srli_si128(u1_output_epi16, 2);
-			right2_epi16 = _mm_srli_si128(u2_output_epi16, 2);
-			lastU0 = _mm_extract_epi16(u2_output_epi16, 7);
-
-			u1_output_epi16 = _mm_adds_epu16(double1_epi16, left1_epi16);
-			u1_output_epi16 = _mm_adds_epu16(u1_output_epi16, right1_epi16);
-			u1_output_epi16 = _mm_srli_epi16(u1_output_epi16, 2);
-			u2_output_epi16 = _mm_adds_epu16(double2_epi16, left2_epi16);
-			u2_output_epi16 = _mm_adds_epu16(u2_output_epi16, right2_epi16);
-			u2_output_epi16 = _mm_srli_epi16(u2_output_epi16, 2);
-			
-			u1_output_epi16 = _mm_and_si128(u1_output_epi16, mask_epi32);
-			u2_output_epi16 = _mm_and_si128(u2_output_epi16, mask_epi32);
-
-			double1_epi16 = _mm_adds_epu16(v1_output_epi16, v1_output_epi16);
-			double2_epi16 = _mm_adds_epu16(v2_output_epi16, v2_output_epi16);
-			left1_epi16 = _mm_slli_si128(v1_output_epi16, 2);
-			left2_epi16 = _mm_slli_si128(v2_output_epi16, 2);
-			left1_epi16 = _mm_insert_epi16(left1_epi16, lastV0, 0);	
-			left2_epi16 = _mm_insert_epi16(left2_epi16, _mm_extract_epi16(v1_output_epi16, 7), 0);	
-			right1_epi16 = _mm_srli_si128(v1_output_epi16, 2);
-			right2_epi16 = _mm_srli_si128(v2_output_epi16, 2);
-			lastV0 = _mm_extract_epi16(v2_output_epi16, 7);
-
-			v1_output_epi16 = _mm_adds_epu16(double1_epi16, left1_epi16);
-			v1_output_epi16 = _mm_adds_epu16(v1_output_epi16, right1_epi16);
-			v1_output_epi16 = _mm_srli_epi16(v1_output_epi16, 2);
-			v2_output_epi16 = _mm_adds_epu16(double2_epi16, left2_epi16);
-			v2_output_epi16 = _mm_adds_epu16(v2_output_epi16, right2_epi16);
-			v2_output_epi16 = _mm_srli_epi16(v2_output_epi16, 2);
-
-			v1_output_epi16 = _mm_and_si128(v1_output_epi16, mask_epi32);
-			v2_output_epi16 = _mm_and_si128(v2_output_epi16, mask_epi32);
-
-			u1_output_epi16 = _mm_packs_epi32 (u1_output_epi16, u2_output_epi16);
-			v1_output_epi16 = _mm_packs_epi32 (v1_output_epi16, v2_output_epi16);
-		
-			y1_output_epi16 = _mm_srli_epi16(y1_output_epi16, shift);
-			y2_output_epi16 = _mm_srli_epi16(y2_output_epi16, shift);
-			u1_output_epi16 = _mm_srli_epi16(u1_output_epi16, shift);
-			v1_output_epi16 = _mm_srli_epi16(v1_output_epi16, shift);
-		
-			_mm_storeu_si128((__m128i *)&Yptr[x], y1_output_epi16);
-			_mm_storeu_si128((__m128i *)&Yptr[x+8], y2_output_epi16);
-			_mm_storeu_si128((__m128i *)&Uptr[x>>1], u1_output_epi16);
-			_mm_storeu_si128((__m128i *)&Vptr[x>>1], v1_output_epi16);
-		}
-	}
-	else
-	{
-		for(;x<width16; x+=16)
-		{
-			yyyyyyyy = _mm_loadu_si128((__m128i *)&in_YUV[x]);
-			uuuuuuuu = _mm_loadu_si128((__m128i *)&in_YUV[x+width]);
-			vvvvvvvv = _mm_loadu_si128((__m128i *)&in_YUV[x+width*2]);
-			yyyyyyy2 = _mm_loadu_si128((__m128i *)&in_YUV[x+8]);
-			uuuuuuu2 = _mm_loadu_si128((__m128i *)&in_YUV[x+8+width]);
-			vvvvvvv2 = _mm_loadu_si128((__m128i *)&in_YUV[x+8+width*2]);
-			
-			
-			uuuuuuuu = _mm_srli_epi16(uuuuuuuu,1);
-			uuuuuuu2 = _mm_srli_epi16(uuuuuuu2,1);
-			vvvvvvvv = _mm_srli_epi16(vvvvvvvv,1);
-			vvvvvvv2 = _mm_srli_epi16(vvvvvvv2,1);
-
-			uuuuuuuu = _mm_and_si128(uuuuuuuu, mask_epi32);		
-			vvvvvvvv = _mm_and_si128(vvvvvvvv, mask_epi32);
-			uuuuuuu2 = _mm_and_si128(uuuuuuu2, mask_epi32);		
-			vvvvvvv2 = _mm_and_si128(vvvvvvv2, mask_epi32);
-			uuuuuuuu = _mm_packs_epi32(uuuuuuuu, uuuuuuu2);
-			vvvvvvvv = _mm_packs_epi32(vvvvvvvv, vvvvvvv2);
-			
-			uuuuuuuu = _mm_slli_epi16(uuuuuuuu, 1);
-			vvvvvvvv = _mm_slli_epi16(vvvvvvvv, 1);
-
-			yyyyyyyy = _mm_srli_epi16(yyyyyyyy, shift);
-			yyyyyyy2 = _mm_srli_epi16(yyyyyyy2, shift);
-			uuuuuuuu = _mm_srli_epi16(uuuuuuuu, shift);
-			vvvvvvvv = _mm_srli_epi16(vvvvvvvv, shift);
-
-			_mm_storeu_si128((__m128i *)&Yptr[x],    yyyyyyyy);
-			_mm_storeu_si128((__m128i *)&Yptr[x+8],  yyyyyyy2);
-			_mm_storeu_si128((__m128i *)&Uptr[x>>1], uuuuuuuu);
-			_mm_storeu_si128((__m128i *)&Vptr[x>>1], vvvvvvvv);
-		}
-	}
-#endif
 	for(; x<width; x+=2)
 	{
 		Yptr[x+0] = in_YUV[x]>>shift;
@@ -887,179 +244,18 @@ void PlanarYUV16toChannelYUYV16(unsigned short *in_YUV, unsigned short *planar_o
 	}
 }
 
+void PlanarYUV16toChannelYUYV16(unsigned short *in_YUV, unsigned short *planar_output[], int width, int colorspace, int shift)
+{
+	g_cfhd_simd.planar_yuv16to_channel_yuyv16(in_YUV, planar_output, width, colorspace, shift);
+}
 
-void PlanarYUV16toChunkyYUYV16(unsigned short *in_YUV, unsigned short *out_YUYV, int width, int colorspace)
+
+void PlanarYUV16toChunkyYUYV16_scalar(unsigned short *in_YUV, unsigned short *out_YUYV, int width, int colorspace)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
 	bool unaligned = (((uintptr_t)in_YUV) & 0x0F) || (((uintptr_t)out_YUYV) & 0x0F);
 
-#if SSE2 && 1
-	__m128i yyyyyyyy,yuyvyuyv,yuyvyuy2;
-	__m128i uuuuuuuu,uuuuuuu2;
-	__m128i vvvvvvvv,vvvvvvv2;
-	__m128i uvuvuvuv;
-	const __m128i mask_epi32 = _mm_set1_epi32(0x0000ffff);
-
-	if(0 && colorspace & COLOR_SPACE_422_TO_444) // TODO : Fix, seems to produce green-tinted frames
-	{
-		int width16 = width & 0xfff0;
-		int lastU0, lastV0;
-
-		// 4:4:4 to 4:2:2 // U = (U1+2.U2+U3)/4 (correct centre weighting)
-		for(;x<width16;x+=16)
-		{
-			__m128i y1_output_epi16;
-			__m128i y2_output_epi16;
-			__m128i u1_output_epi16;
-			__m128i u2_output_epi16;
-			__m128i v1_output_epi16;
-			__m128i v2_output_epi16;
-			__m128i double1_epi16;
-			__m128i double2_epi16;
-			__m128i left1_epi16;
-			__m128i left2_epi16;
-			__m128i right1_epi16;
-			__m128i right2_epi16;
-			
-			y1_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x]);
-			u1_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+width]);
-			v1_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+width*2]);
-			y2_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+8]);
-			u2_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+8+width]);
-			v2_output_epi16 = _mm_loadu_si128((__m128i *)&in_YUV[x+8+width*2]);
-
-			u1_output_epi16 = _mm_srli_epi16(u1_output_epi16,2);
-			v1_output_epi16 = _mm_srli_epi16(v1_output_epi16,2);	
-			u2_output_epi16 = _mm_srli_epi16(u2_output_epi16,2);
-			v2_output_epi16 = _mm_srli_epi16(v2_output_epi16,2);		
-
-			if(x == 0)
-			{
-				lastU0 = _mm_extract_epi16(u1_output_epi16, 0);
-				lastV0 = _mm_extract_epi16(v1_output_epi16, 0);
-			}
-
-			double1_epi16 = _mm_adds_epu16(u1_output_epi16, u1_output_epi16);
-			double2_epi16 = _mm_adds_epu16(u2_output_epi16, u2_output_epi16);
-			left1_epi16 = _mm_slli_si128(u1_output_epi16, 2);
-			left2_epi16 = _mm_slli_si128(u2_output_epi16, 2);
-			left1_epi16 = _mm_insert_epi16(left1_epi16, lastU0, 0);	
-			left2_epi16 = _mm_insert_epi16(left2_epi16, _mm_extract_epi16(u1_output_epi16, 7), 0);	
-			right1_epi16 = _mm_srli_si128(u1_output_epi16, 2);
-			right2_epi16 = _mm_srli_si128(u2_output_epi16, 2);
-			lastU0 = _mm_extract_epi16(u2_output_epi16, 7);
-
-			u1_output_epi16 = _mm_adds_epu16(double1_epi16, left1_epi16);
-			u1_output_epi16 = _mm_adds_epu16(u1_output_epi16, right1_epi16);
-			u1_output_epi16 = _mm_srli_epi16(u1_output_epi16, 2);
-			u2_output_epi16 = _mm_adds_epu16(double2_epi16, left2_epi16);
-			u2_output_epi16 = _mm_adds_epu16(u2_output_epi16, right2_epi16);
-			u2_output_epi16 = _mm_srli_epi16(u2_output_epi16, 2);
-			
-			u1_output_epi16 = _mm_and_si128(u1_output_epi16, mask_epi32);
-			u2_output_epi16 = _mm_and_si128(u2_output_epi16, mask_epi32);
-
-			double1_epi16 = _mm_adds_epu16(v1_output_epi16, v1_output_epi16);
-			double2_epi16 = _mm_adds_epu16(v2_output_epi16, v2_output_epi16);
-			left1_epi16 = _mm_slli_si128(v1_output_epi16, 2);
-			left2_epi16 = _mm_slli_si128(v2_output_epi16, 2);
-			left1_epi16 = _mm_insert_epi16(left1_epi16, lastV0, 0);	
-			left2_epi16 = _mm_insert_epi16(left2_epi16, _mm_extract_epi16(v1_output_epi16, 7), 0);	
-			right1_epi16 = _mm_srli_si128(v1_output_epi16, 2);
-			right2_epi16 = _mm_srli_si128(v2_output_epi16, 2);
-			lastV0 = _mm_extract_epi16(v2_output_epi16, 7);
-
-			v1_output_epi16 = _mm_adds_epu16(double1_epi16, left1_epi16);
-			v1_output_epi16 = _mm_adds_epu16(v1_output_epi16, right1_epi16);
-			v1_output_epi16 = _mm_srli_epi16(v1_output_epi16, 2);
-			v2_output_epi16 = _mm_adds_epu16(double2_epi16, left2_epi16);
-			v2_output_epi16 = _mm_adds_epu16(v2_output_epi16, right2_epi16);
-			v2_output_epi16 = _mm_srli_epi16(v2_output_epi16, 2);
-
-			v1_output_epi16 = _mm_and_si128(v1_output_epi16, mask_epi32);
-			v2_output_epi16 = _mm_and_si128(v2_output_epi16, mask_epi32);
-
-			u1_output_epi16 = _mm_packs_epi32 (u1_output_epi16, u2_output_epi16);
-			v1_output_epi16 = _mm_packs_epi32 (v1_output_epi16, v2_output_epi16);
-
-			uvuvuvuv = _mm_unpacklo_epi16 (u1_output_epi16, v1_output_epi16);		
-			uvuvuvuv = _mm_slli_epi16(uvuvuvuv,2);
-			yuyvyuyv = _mm_unpacklo_epi16(y1_output_epi16, uvuvuvuv);
-			yuyvyuy2 = _mm_unpackhi_epi16(y1_output_epi16, uvuvuvuv);
-
-			_mm_storeu_si128((__m128i *)&out_YUYV[x*2], yuyvyuyv);
-			_mm_storeu_si128((__m128i *)&out_YUYV[x*2+8], yuyvyuy2);
-
-			
-			uvuvuvuv = _mm_unpackhi_epi16 (u1_output_epi16, v1_output_epi16);		
-			uvuvuvuv = _mm_slli_epi16(uvuvuvuv,2);
-			yuyvyuyv = _mm_unpacklo_epi16(y2_output_epi16, uvuvuvuv);
-			yuyvyuy2 = _mm_unpackhi_epi16(y2_output_epi16, uvuvuvuv);
-
-			_mm_storeu_si128((__m128i *)&out_YUYV[x*2+16], yuyvyuyv);
-			_mm_storeu_si128((__m128i *)&out_YUYV[x*2+24], yuyvyuy2);
-
-		}
-	}
-	else
-	{
-		if(unaligned)
-		{
-			for(;x<width8; x+=8)
-			{
-				yyyyyyyy = _mm_loadu_si128((__m128i *)&in_YUV[x]);
-				uuuuuuuu = _mm_loadu_si128((__m128i *)&in_YUV[x+width]);
-				vvvvvvvv = _mm_loadu_si128((__m128i *)&in_YUV[x+width*2]);
-
-				uuuuuuuu = _mm_srli_epi16(uuuuuuuu,2);
-				vvvvvvvv = _mm_srli_epi16(vvvvvvvv,2);		
-				uuuuuuu2 = _mm_srli_si128(uuuuuuuu, 2);
-				vvvvvvv2 = _mm_srli_si128(vvvvvvvv, 2);		
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu,uuuuuuu2);
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv,vvvvvvv2);		
-				uuuuuuuu = _mm_and_si128(uuuuuuuu, mask_epi32);		
-				vvvvvvvv = _mm_and_si128(vvvvvvvv, mask_epi32);
-				uuuuuuuu = _mm_packs_epi32(uuuuuuuu, uuuuuuuu);
-				vvvvvvvv = _mm_packs_epi32(vvvvvvvv, vvvvvvvv);
-				uvuvuvuv = _mm_unpackhi_epi16 (uuuuuuuu, vvvvvvvv);		
-				uvuvuvuv = _mm_slli_epi16(uvuvuvuv,1);
-				yuyvyuyv = _mm_unpacklo_epi16(yyyyyyyy, uvuvuvuv);
-				yuyvyuy2 = _mm_unpackhi_epi16(yyyyyyyy, uvuvuvuv);
-
-				_mm_storeu_si128((__m128i *)&out_YUYV[x*2], yuyvyuyv);
-				_mm_storeu_si128((__m128i *)&out_YUYV[x*2+8], yuyvyuy2);
-			}
-		}
-		else
-		{
-			for(;x<width8; x+=8)
-			{
-				yyyyyyyy = _mm_load_si128((__m128i *)&in_YUV[x]);
-				uuuuuuuu = _mm_load_si128((__m128i *)&in_YUV[x+width]);
-				vvvvvvvv = _mm_load_si128((__m128i *)&in_YUV[x+width*2]);
-
-				uuuuuuuu = _mm_srli_epi16(uuuuuuuu,2);
-				vvvvvvvv = _mm_srli_epi16(vvvvvvvv,2);		
-				uuuuuuu2 = _mm_srli_si128(uuuuuuuu, 2);
-				vvvvvvv2 = _mm_srli_si128(vvvvvvvv, 2);		
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu,uuuuuuu2);
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv,vvvvvvv2);		
-				uuuuuuuu = _mm_and_si128(uuuuuuuu, mask_epi32);		
-				vvvvvvvv = _mm_and_si128(vvvvvvvv, mask_epi32);
-				uuuuuuuu = _mm_packs_epi32(uuuuuuuu, uuuuuuuu);
-				vvvvvvvv = _mm_packs_epi32(vvvvvvvv, vvvvvvvv);
-				uvuvuvuv = _mm_unpackhi_epi16 (uuuuuuuu, vvvvvvvv);		
-				uvuvuvuv = _mm_slli_epi16(uvuvuvuv,1);
-				yuyvyuyv = _mm_unpacklo_epi16(yyyyyyyy, uvuvuvuv);
-				yuyvyuy2 = _mm_unpackhi_epi16(yyyyyyyy, uvuvuvuv);
-
-				_mm_store_si128((__m128i *)&out_YUYV[x*2], yuyvyuyv);
-				_mm_store_si128((__m128i *)&out_YUYV[x*2+8], yuyvyuy2);
-			}
-		}
-	}
-#endif
 	for(; x<width; x+=2)
 	{
 		out_YUYV[x*2+0] = in_YUV[x];
@@ -1069,14 +265,16 @@ void PlanarYUV16toChunkyYUYV16(unsigned short *in_YUV, unsigned short *out_YUYV,
 	}
 }
 
+void PlanarYUV16toChunkyYUYV16(unsigned short *in_YUV, unsigned short *out_YUYV, int width, int colorspace)
+{
+	g_cfhd_simd.planar_yuv16to_chunky_yuyv16(in_YUV, out_YUYV, width, colorspace);
+}
+
 
 void PlanarYUV16toChunkyYUYV8(unsigned short *in_YUV, unsigned char *out_YUYV, int width, int colorspace)
 {
 	int x=0;
 
-#if SSE2 && 0
-	assert(0); //TODO
-#endif
 	for(; x<width; x+=2)
 	{
 		out_YUYV[x*2+0] = in_YUV[x]>>8;
@@ -1089,150 +287,12 @@ void PlanarYUV16toChunkyYUYV8(unsigned short *in_YUV, unsigned char *out_YUYV, i
 
 
 
-void ChunkyYUYV16toPlanarYUV16(unsigned short *in_YUYV, unsigned short *out_YUV, int width, int colorspace)
+void ChunkyYUYV16toPlanarYUV16_scalar(unsigned short *in_YUYV, unsigned short *out_YUV, int width, int colorspace)
 {
 	int x=0;
 	int width8 = width & 0xfff8;
 	bool unaligned = (((uintptr_t)in_YUYV) & 0x0F) || (((uintptr_t)out_YUV) & 0x0F);
 
-#if SSE2 && 1
-	__m128i yyyyyyyy = _mm_set1_epi16(0);
-	__m128i uuuuuuuu = _mm_set1_epi16(0);
-	__m128i vvvvvvvv = _mm_set1_epi16(0);
-	__m128i uvuvuvuv, yuyvyuyv, yuyvyuy2,tttttttt,ttttttt2;
-	__m128i mask_epi32 = _mm_set1_epi32(0x0000ffff);
-	
-	if(colorspace & COLOR_SPACE_422_TO_444)
-	{
-		int lastU0, lastV0;
-
-		for(;x<width8; x+=8) // TODO 4:2:2 to 4:4:4 blend
-		{
-			yuyvyuyv = _mm_loadu_si128((__m128i *)&in_YUYV[x*2]);
-			yuyvyuy2 = _mm_loadu_si128((__m128i *)&in_YUYV[x*2+8]);
-
-			yuyvyuyv = _mm_srli_epi16(yuyvyuyv,1);
-			yuyvyuy2 = _mm_srli_epi16(yuyvyuy2,1);				
-			tttttttt = _mm_and_si128(yuyvyuyv, mask_epi32);		
-			ttttttt2 = _mm_and_si128(yuyvyuy2, mask_epi32);		
-			yyyyyyyy = _mm_packs_epi32(tttttttt, ttttttt2);
-			yyyyyyyy = _mm_slli_epi16(yyyyyyyy,1);
-
-			yuyvyuyv = _mm_srli_si128(yuyvyuyv, 2);
-			yuyvyuy2 = _mm_srli_si128(yuyvyuy2, 2);
-			tttttttt = _mm_and_si128(yuyvyuyv, mask_epi32);		
-			ttttttt2 = _mm_and_si128(yuyvyuy2, mask_epi32);	
-			uvuvuvuv = _mm_packs_epi32(tttttttt, ttttttt2);
-			
-			tttttttt = _mm_and_si128(uvuvuvuv, mask_epi32);	
-			ttttttt2 = _mm_slli_si128(tttttttt, 2);	
-			uuuuuuuu = _mm_adds_epi16(tttttttt, ttttttt2);
-		//	uuuuuuuu = _mm_slli_epi16(uuuuuuuu,1);
-
-			uvuvuvuv = _mm_srli_si128(uvuvuvuv, 2);
-			tttttttt = _mm_and_si128(uvuvuvuv, mask_epi32);		
-			ttttttt2 = _mm_slli_si128(tttttttt, 2);	
-			vvvvvvvv = _mm_adds_epi16(tttttttt, ttttttt2);
-		//	vvvvvvvv = _mm_slli_epi16(vvvvvvvv,1);
-
-			
-			if(x == 0)
-			{
-				lastU0 = _mm_extract_epi16(uuuuuuuu, 0);
-				lastV0 = _mm_extract_epi16(vvvvvvvv, 0);
-			}
-
-			tttttttt = _mm_slli_si128(uuuuuuuu, 2);
-			tttttttt = _mm_insert_epi16(tttttttt, lastU0, 0);
-			lastU0 = _mm_extract_epi16(uuuuuuuu, 7);
-			uuuuuuuu = _mm_adds_epu16(uuuuuuuu, tttttttt);
-
-			ttttttt2 = _mm_slli_si128(vvvvvvvv, 2);
-			ttttttt2 = _mm_insert_epi16(ttttttt2, lastV0, 0);
-			lastV0 = _mm_extract_epi16(vvvvvvvv, 7);
-			vvvvvvvv = _mm_adds_epu16(vvvvvvvv, ttttttt2);
-			
-			_mm_storeu_si128((__m128i *)&out_YUV[x], yyyyyyyy);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width], uuuuuuuu);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width*2], vvvvvvvv);
-		}
-	}
-	else
-	{
-		if(unaligned)
-		{
-			for(;x<width8; x+=8)
-			{
-				yuyvyuyv = _mm_loadu_si128((__m128i *)&in_YUYV[x*2]);
-				yuyvyuy2 = _mm_loadu_si128((__m128i *)&in_YUYV[x*2+8]);
-
-				yuyvyuyv = _mm_srli_epi16(yuyvyuyv,1);
-				yuyvyuy2 = _mm_srli_epi16(yuyvyuy2,1);				
-				tttttttt = _mm_and_si128(yuyvyuyv, mask_epi32);		
-				ttttttt2 = _mm_and_si128(yuyvyuy2, mask_epi32);		
-				yyyyyyyy = _mm_packs_epi32(tttttttt, ttttttt2);
-				yyyyyyyy = _mm_slli_epi16(yyyyyyyy,1);
-
-				yuyvyuyv = _mm_srli_si128(yuyvyuyv, 2);
-				yuyvyuy2 = _mm_srli_si128(yuyvyuy2, 2);
-				tttttttt = _mm_and_si128(yuyvyuyv, mask_epi32);		
-				ttttttt2 = _mm_and_si128(yuyvyuy2, mask_epi32);	
-				uvuvuvuv = _mm_packs_epi32(tttttttt, ttttttt2);
-				
-				tttttttt = _mm_and_si128(uvuvuvuv, mask_epi32);	
-				ttttttt2 = _mm_slli_si128(tttttttt, 2);	
-				uuuuuuuu = _mm_adds_epi16(tttttttt, ttttttt2);
-				uuuuuuuu = _mm_slli_epi16(uuuuuuuu,1);
-
-				uvuvuvuv = _mm_srli_si128(uvuvuvuv, 2);
-				tttttttt = _mm_and_si128(uvuvuvuv, mask_epi32);		
-				ttttttt2 = _mm_slli_si128(tttttttt, 2);	
-				vvvvvvvv = _mm_adds_epi16(tttttttt, ttttttt2);
-				vvvvvvvv = _mm_slli_epi16(vvvvvvvv,1);
-				
-				_mm_storeu_si128((__m128i *)&out_YUV[x], yyyyyyyy);
-				_mm_storeu_si128((__m128i *)&out_YUV[x+width], uuuuuuuu);
-				_mm_storeu_si128((__m128i *)&out_YUV[x+width*2], vvvvvvvv);
-			}
-		}
-		else
-		{
-			for(;x<width8; x+=8)
-			{
-				yuyvyuyv = _mm_load_si128((__m128i *)&in_YUYV[x*2]);
-				yuyvyuy2 = _mm_load_si128((__m128i *)&in_YUYV[x*2+8]);
-
-				yuyvyuyv = _mm_srli_epi16(yuyvyuyv,1);
-				yuyvyuy2 = _mm_srli_epi16(yuyvyuy2,1);				
-				tttttttt = _mm_and_si128(yuyvyuyv, mask_epi32);		
-				ttttttt2 = _mm_and_si128(yuyvyuy2, mask_epi32);		
-				yyyyyyyy = _mm_packs_epi32(tttttttt, ttttttt2);
-				yyyyyyyy = _mm_slli_epi16(yyyyyyyy,1);
-
-				yuyvyuyv = _mm_srli_si128(yuyvyuyv, 2);
-				yuyvyuy2 = _mm_srli_si128(yuyvyuy2, 2);
-				tttttttt = _mm_and_si128(yuyvyuyv, mask_epi32);		
-				ttttttt2 = _mm_and_si128(yuyvyuy2, mask_epi32);	
-				uvuvuvuv = _mm_packs_epi32(tttttttt, ttttttt2);
-				
-				tttttttt = _mm_and_si128(uvuvuvuv, mask_epi32);	
-				ttttttt2 = _mm_slli_si128(tttttttt, 2);	
-				uuuuuuuu = _mm_adds_epi16(tttttttt, ttttttt2);
-				uuuuuuuu = _mm_slli_epi16(uuuuuuuu,1);
-
-				uvuvuvuv = _mm_srli_si128(uvuvuvuv, 2);
-				tttttttt = _mm_and_si128(uvuvuvuv, mask_epi32);		
-				ttttttt2 = _mm_slli_si128(tttttttt, 2);	
-				vvvvvvvv = _mm_adds_epi16(tttttttt, ttttttt2);
-				vvvvvvvv = _mm_slli_epi16(vvvvvvvv,1);
-				
-				_mm_store_si128((__m128i *)&out_YUV[x], yyyyyyyy);
-				_mm_store_si128((__m128i *)&out_YUV[x+width], uuuuuuuu);
-				_mm_store_si128((__m128i *)&out_YUV[x+width*2], vvvvvvvv);
-			}
-		}
-	}
-#endif
 	for(; x<width; x+=2)
 	{
 		out_YUV[x] = in_YUYV[x*2+0];
@@ -1244,15 +304,17 @@ void ChunkyYUYV16toPlanarYUV16(unsigned short *in_YUYV, unsigned short *out_YUV,
 	}
 }
 
+void ChunkyYUYV16toPlanarYUV16(unsigned short *in_YUYV, unsigned short *out_YUV, int width, int colorspace)
+{
+	g_cfhd_simd.chunky_yuyv16to_planar_yuv16(in_YUYV, out_YUV, width, colorspace);
+}
+
 void ChunkyYUYV8toPlanarYUV16(uint8_t *in_YUYV, uint8_t *out_YUV, int width, int colorspace)
 {
 	int x=0;
 	//int width8 = width & 0xfff8;
 	//bool unaligned = (((uintptr_t)in_YUYV) & 0x0F) || (((uintptr_t)out_YUV) & 0x0F);
 
-#if (SSE2 && 0)
-	assert(0); //TODO
-#endif
 	for(; x<width; x+=2)
 	{
 		out_YUV[x] = in_YUYV[x*2+0]<<8;
@@ -1264,34 +326,21 @@ void ChunkyYUYV8toPlanarYUV16(uint8_t *in_YUYV, uint8_t *out_YUV, int width, int
 	}
 }
 
-void UpShift16(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
+void UpShift16_scalar(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
 {
 	bool unaligned = ((uintptr_t)in_rgb16) & 0x0F;
 	int x=0,width8 = pixels & 0xfff8;
 	unsigned short *out_rgb16 = (unsigned short *)in_rgb16;
 	short *signed_in_rgb16 = (short *)in_rgb16;
-	__m128i *ptr128 = (__m128i *)in_rgb16;
-
+	(void)unaligned;
+	(void)width8;
 	if(!saturate)
 	{
-		if(unaligned)
+		for(;x<pixels; x++)
 		{
-			for(;x<width8; x+=8)
-			{		
-				__m128i tttttttt = _mm_loadu_si128(ptr128);
-				tttttttt = _mm_slli_epi16(tttttttt, upshift);
-				_mm_storeu_si128(ptr128++, tttttttt);
-			}
+			out_rgb16[x] = (unsigned short)(in_rgb16[x] << upshift);
 		}
-		else
-		{
-			for(x=0;x<width8; x+=8)
-			{		
-				__m128i tttttttt = _mm_load_si128(ptr128);
-				tttttttt = _mm_slli_epi16(tttttttt, upshift);
-				_mm_store_si128(ptr128++, tttttttt);
-			}
-		}
+		return;
 	}
 
 	for(;x<pixels; x++)
@@ -1304,8 +353,13 @@ void UpShift16(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
 	}
 }
 
+void UpShift16(unsigned short *in_rgb16, int pixels, int upshift, int saturate)
+{
+	g_cfhd_simd.up_shift16(in_rgb16, pixels, upshift, saturate);
+}
 
-void ChannelYUYV16toPlanarYUV16(unsigned short *planar_output[], unsigned short *out_YUV, int width, int colorspace)
+
+void ChannelYUYV16toPlanarYUV16_scalar(unsigned short *planar_output[], unsigned short *out_YUV, int width, int colorspace)
 {
 	int x=0;
 	int width16 = width & 0xfff0;
@@ -1313,82 +367,6 @@ void ChannelYUYV16toPlanarYUV16(unsigned short *planar_output[], unsigned short 
 	unsigned short *Uptr = planar_output[2];
 	unsigned short *Vptr = planar_output[1];
 
-#if SSE2 && 1
-	__m128i yyyyyyyy;
-	__m128i yyyyyyy2;
-	__m128i uuuuuuuu;
-	__m128i vvvvvvvv;
-	__m128i uuuuuuu1;
-	__m128i vvvvvvv1;
-	__m128i uuuuuuu2;
-	__m128i vvvvvvv2;
-	__m128i tttttttt,ttttttt2;
-	
-	if(colorspace & COLOR_SPACE_422_TO_444)
-	{
-		for(;x<width16; x+=16) // TODO 4:2:2 to 4:4:4 blend
-		{
-			int chromax = x>>1;
-			yyyyyyyy = _mm_loadu_si128((__m128i *)&Yptr[x]);
-			yyyyyyy2 = _mm_loadu_si128((__m128i *)&Yptr[x+8]);
-			uuuuuuuu = _mm_loadu_si128((__m128i *)&Uptr[chromax]);
-			vvvvvvvv = _mm_loadu_si128((__m128i *)&Vptr[chromax]);
-
-			uuuuuuuu = _mm_srli_epi16(uuuuuuuu,1); //15-bit
-			vvvvvvvv = _mm_srli_epi16(vvvvvvvv,1);
-
-			uuuuuuu1 = _mm_unpacklo_epi16(uuuuuuuu, uuuuuuuu);
-			uuuuuuu2 = _mm_unpackhi_epi16(uuuuuuuu, uuuuuuuu);
-			vvvvvvv1 = _mm_unpacklo_epi16(vvvvvvvv, vvvvvvvv);
-			vvvvvvv2 = _mm_unpackhi_epi16(vvvvvvvv, vvvvvvvv);
-
-			tttttttt = _mm_srli_si128(uuuuuuu1, 2);
-			tttttttt = _mm_insert_epi16(tttttttt, Uptr[chromax+4]>>1, 7);
-			uuuuuuu1 = _mm_adds_epu16(uuuuuuu1, tttttttt); //16-bit
-
-			ttttttt2 = _mm_srli_si128(vvvvvvv1, 2);
-			ttttttt2 = _mm_insert_epi16(ttttttt2, Vptr[chromax+4]>>1, 7);
-			vvvvvvv1 = _mm_adds_epu16(vvvvvvv1, ttttttt2); //16-bit
-
-			tttttttt = _mm_srli_si128(uuuuuuu2, 2);
-			tttttttt = _mm_insert_epi16(tttttttt, Uptr[chromax+8]>>1, 7);
-			uuuuuuu2 = _mm_adds_epu16(uuuuuuu2, tttttttt); //16-bit
-
-			ttttttt2 = _mm_srli_si128(vvvvvvv2, 2);
-			ttttttt2 = _mm_insert_epi16(ttttttt2, Vptr[chromax+8]>>1, 7);
-			vvvvvvv2 = _mm_adds_epu16(vvvvvvv2, ttttttt2); //16-bit
-			
-			_mm_storeu_si128((__m128i *)&out_YUV[x], yyyyyyyy);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+8], yyyyyyy2);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width], uuuuuuu1);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width+8], uuuuuuu2);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width*2], vvvvvvv1);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width*2+8], vvvvvvv2);
-		}
-	}
-	else
-	{
-		for(;x<width16; x+=16)
-		{
-			yyyyyyyy = _mm_loadu_si128((__m128i *)&Yptr[x]);
-			yyyyyyy2 = _mm_loadu_si128((__m128i *)&Yptr[x+8]);
-			uuuuuuuu = _mm_loadu_si128((__m128i *)&Uptr[x>>1]);
-			vvvvvvvv = _mm_loadu_si128((__m128i *)&Vptr[x>>1]);
-
-			uuuuuuu1 = _mm_unpacklo_epi16(uuuuuuuu, uuuuuuuu);
-			uuuuuuu2 = _mm_unpackhi_epi16(uuuuuuuu, uuuuuuuu);
-			vvvvvvv1 = _mm_unpacklo_epi16(vvvvvvvv, vvvvvvvv);
-			vvvvvvv2 = _mm_unpackhi_epi16(vvvvvvvv, vvvvvvvv);
-			
-			_mm_storeu_si128((__m128i *)&out_YUV[x], yyyyyyyy);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+8], yyyyyyy2);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width], uuuuuuu1);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width+8], uuuuuuu2);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width*2], vvvvvvv1);
-			_mm_storeu_si128((__m128i *)&out_YUV[x+width*2+8], vvvvvvv2);
-		}
-	}
-#endif
 	for(; x<width; x+=2)
 	{
 		out_YUV[x] = Yptr[x+0];
@@ -1400,8 +378,13 @@ void ChannelYUYV16toPlanarYUV16(unsigned short *planar_output[], unsigned short 
 	}
 }
 
+void ChannelYUYV16toPlanarYUV16(unsigned short *planar_output[], unsigned short *out_YUV, int width, int colorspace)
+{
+	g_cfhd_simd.channel_yuyv16to_planar_yuv16(planar_output, out_YUV, width, colorspace);
+}
 
-void PlanarRGB16toPlanarYUV16(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
+
+void PlanarRGB16toPlanarYUV16_scalar(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
 {
 	int column;
 	int shift = BITSUSED;
@@ -1592,132 +575,6 @@ void PlanarRGB16toPlanarYUV16(unsigned short *linebufRGB, unsigned short *linebu
 	V_ptr = &linebufYUV[width*2];
 	
 	column = 0;
-#if SSE2 && 1
-	{
-		__m128i yoff_epi16 = _mm_set1_epi16(y_offset);
-		__m128i uoff_epi16 = _mm_set1_epi16(u_offset);
-		__m128i voff_epi16 = _mm_set1_epi16(v_offset);
-
-		__m128i y_rmult_epi16 = _mm_set1_epi16(y_rmult);
-		__m128i y_gmult_epi16 = _mm_set1_epi16(y_gmult);
-		__m128i y_bmult_epi16 = _mm_set1_epi16(y_bmult);
-		__m128i u_rmult_epi16 = _mm_set1_epi16(-u_rmult);
-		__m128i u_gmult_epi16 = _mm_set1_epi16(-u_gmult);
-		__m128i u_bmult_epi16 = _mm_set1_epi16(u_bmult);
-		__m128i v_rmult_epi16 = _mm_set1_epi16(v_rmult);
-		__m128i v_gmult_epi16 = _mm_set1_epi16(-v_gmult);
-		__m128i v_bmult_epi16 = _mm_set1_epi16(-v_bmult);
-
-		__m128i overflowprotect_epi16 = _mm_set1_epi16(0x7fff-0x3fff);
-	
-		if(unaligned)
-		{
-			for(; column < width8; column+=8)
-			{
-				__m128i yyyyyyyy, uuuuuuuu, vvvvvvvv, tttttttt;
-				__m128i rrrrrrrr = _mm_loadu_si128((__m128i *)&R_ptr[column]);
-				__m128i gggggggg = _mm_loadu_si128((__m128i *)&G_ptr[column]);
-				__m128i bbbbbbbb = _mm_loadu_si128((__m128i *)&B_ptr[column]);
-
-				rrrrrrrr = _mm_srli_epi16(rrrrrrrr, 1);//15-bit
-				gggggggg = _mm_srli_epi16(gggggggg, 1);//15-bit
-				bbbbbbbb = _mm_srli_epi16(bbbbbbbb, 1);//15-bit
-
-				yyyyyyyy = _mm_mulhi_epi16(rrrrrrrr, y_rmult_epi16);
-				tttttttt = _mm_mulhi_epi16(gggggggg, y_gmult_epi16);
-				yyyyyyyy = _mm_adds_epi16(yyyyyyyy, tttttttt);
-				tttttttt = _mm_mulhi_epi16(bbbbbbbb, y_bmult_epi16);
-				yyyyyyyy = _mm_adds_epi16(yyyyyyyy, tttttttt);
-				yyyyyyyy = _mm_slli_epi16(yyyyyyyy, 2); //12 to 14-bit
-				yyyyyyyy = _mm_adds_epi16(yyyyyyyy, yoff_epi16); 
-				
-				uuuuuuuu = _mm_mulhi_epi16(rrrrrrrr, u_rmult_epi16); //15 bit
-				tttttttt = _mm_mulhi_epi16(gggggggg, u_gmult_epi16);
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu, tttttttt);
-				tttttttt = _mm_mulhi_epi16(bbbbbbbb, u_bmult_epi16);
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu, tttttttt);;
-				uuuuuuuu = _mm_slli_epi16(uuuuuuuu, 2); //12 to 14-bit
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu, uoff_epi16); 
-				
-				vvvvvvvv = _mm_mulhi_epi16(rrrrrrrr, v_rmult_epi16); //15 bit
-				tttttttt = _mm_mulhi_epi16(gggggggg, v_gmult_epi16);
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv, tttttttt);
-				tttttttt = _mm_mulhi_epi16(bbbbbbbb, v_bmult_epi16);
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv, tttttttt);;
-				vvvvvvvv = _mm_slli_epi16(vvvvvvvv, 2); //12 to 14-bit
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv, voff_epi16); 
-
-				yyyyyyyy = _mm_adds_epi16(yyyyyyyy, overflowprotect_epi16); 
-				yyyyyyyy = _mm_subs_epu16(yyyyyyyy, overflowprotect_epi16); 
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu, overflowprotect_epi16); 
-				uuuuuuuu = _mm_subs_epu16(uuuuuuuu, overflowprotect_epi16); 
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv, overflowprotect_epi16); 
-				vvvvvvvv = _mm_subs_epu16(vvvvvvvv, overflowprotect_epi16); 
-
-				yyyyyyyy = _mm_slli_epi16(yyyyyyyy, 2); //14 to 16-bit
-				uuuuuuuu = _mm_slli_epi16(uuuuuuuu, 2); //14 to 16-bit
-				vvvvvvvv = _mm_slli_epi16(vvvvvvvv, 2); //14 to 16-bit
-
-				_mm_storeu_si128((__m128i *)&Y_ptr[column], yyyyyyyy);
-				_mm_storeu_si128((__m128i *)&U_ptr[column], uuuuuuuu);
-				_mm_storeu_si128((__m128i *)&V_ptr[column], vvvvvvvv);
-			}
-		}
-		else
-		{
-			for(; column < width8; column+=8)
-			{
-				__m128i yyyyyyyy, uuuuuuuu, vvvvvvvv, tttttttt;
-				__m128i rrrrrrrr = _mm_load_si128((__m128i *)&R_ptr[column]);
-				__m128i gggggggg = _mm_load_si128((__m128i *)&G_ptr[column]);
-				__m128i bbbbbbbb = _mm_load_si128((__m128i *)&B_ptr[column]);
-
-				rrrrrrrr = _mm_srli_epi16(rrrrrrrr, 1);//15-bit
-				gggggggg = _mm_srli_epi16(gggggggg, 1);//15-bit
-				bbbbbbbb = _mm_srli_epi16(bbbbbbbb, 1);//15-bit
-
-				yyyyyyyy = _mm_mulhi_epi16(rrrrrrrr, y_rmult_epi16);
-				tttttttt = _mm_mulhi_epi16(gggggggg, y_gmult_epi16);
-				yyyyyyyy = _mm_adds_epi16(yyyyyyyy, tttttttt);
-				tttttttt = _mm_mulhi_epi16(bbbbbbbb, y_bmult_epi16);
-				yyyyyyyy = _mm_adds_epi16(yyyyyyyy, tttttttt);
-				yyyyyyyy = _mm_slli_epi16(yyyyyyyy, 2); //12 to 14-bit
-				yyyyyyyy = _mm_adds_epi16(yyyyyyyy, yoff_epi16); 
-				
-				uuuuuuuu = _mm_mulhi_epi16(rrrrrrrr, u_rmult_epi16); //15 bit
-				tttttttt = _mm_mulhi_epi16(gggggggg, u_gmult_epi16);
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu, tttttttt);
-				tttttttt = _mm_mulhi_epi16(bbbbbbbb, u_bmult_epi16);
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu, tttttttt);;
-				uuuuuuuu = _mm_slli_epi16(uuuuuuuu, 2); //12 to 14-bit
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu, uoff_epi16); 
-				
-				vvvvvvvv = _mm_mulhi_epi16(rrrrrrrr, v_rmult_epi16); //15 bit
-				tttttttt = _mm_mulhi_epi16(gggggggg, v_gmult_epi16);
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv, tttttttt);
-				tttttttt = _mm_mulhi_epi16(bbbbbbbb, v_bmult_epi16);
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv, tttttttt);;
-				vvvvvvvv = _mm_slli_epi16(vvvvvvvv, 2); //12 to 14-bit
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv, voff_epi16); 
-
-				yyyyyyyy = _mm_adds_epi16(yyyyyyyy, overflowprotect_epi16); 
-				yyyyyyyy = _mm_subs_epu16(yyyyyyyy, overflowprotect_epi16); 
-				uuuuuuuu = _mm_adds_epi16(uuuuuuuu, overflowprotect_epi16); 
-				uuuuuuuu = _mm_subs_epu16(uuuuuuuu, overflowprotect_epi16); 
-				vvvvvvvv = _mm_adds_epi16(vvvvvvvv, overflowprotect_epi16); 
-				vvvvvvvv = _mm_subs_epu16(vvvvvvvv, overflowprotect_epi16); 
-
-				yyyyyyyy = _mm_slli_epi16(yyyyyyyy, 2); //14 to 16-bit
-				uuuuuuuu = _mm_slli_epi16(uuuuuuuu, 2); //14 to 16-bit
-				vvvvvvvv = _mm_slli_epi16(vvvvvvvv, 2); //14 to 16-bit
-
-				_mm_store_si128((__m128i *)&Y_ptr[column], yyyyyyyy);
-				_mm_store_si128((__m128i *)&U_ptr[column], uuuuuuuu);
-				_mm_store_si128((__m128i *)&V_ptr[column], vvvvvvvv);
-			}
-		}
-	}
-#endif
 
 
 	// Process the rest of the column
@@ -1756,8 +613,13 @@ void PlanarRGB16toPlanarYUV16(unsigned short *linebufRGB, unsigned short *linebu
 	}		
 }
 
+void PlanarRGB16toPlanarYUV16(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
+{
+	g_cfhd_simd.planar_rgb16to_planar_yuv16(linebufRGB, linebufYUV, width, colorspace);
+}
 
-void PlanarYUV16toPlanarRGB16(unsigned short *linebufYUV, unsigned short *linebufRGB, int width, int colorspace)
+
+void PlanarYUV16toPlanarRGB16_scalar(unsigned short *linebufYUV, unsigned short *linebufRGB, int width, int colorspace)
 {
 	int column;
 	int shift = BITSUSED;
@@ -1908,139 +770,6 @@ void PlanarYUV16toPlanarRGB16(unsigned short *linebufYUV, unsigned short *linebu
 	column = 0;
 
 	
-#if SSE2 && 1
-	{
-		int width8 = width & 0xfff8;
-		__m128i yoff_epi16 = _mm_set1_epi16(y_offset);
-		__m128i uoff_epi16 = _mm_set1_epi16(u_offset);
-		__m128i voff_epi16 = _mm_set1_epi16(v_offset);
-		__m128i ymult_epi16 = _mm_set1_epi16(ymult);
-		__m128i r_vmult_epi16 = _mm_set1_epi16(r_vmult);
-		__m128i g_vmult_epi16 = _mm_set1_epi16(-g_vmult);
-		__m128i g_umult_epi16 = _mm_set1_epi16(-g_umult);
-		__m128i b_umult_epi16 = _mm_set1_epi16(b_umult);
-
-		__m128i overflowprotect_epi16 = _mm_set1_epi16(0x7fff-0x3fff);
-
-		if(unaligned)
-		{	
-			for(; column < width8; column+=8)
-			{
-				__m128i rrrrrrrr, gggggggg, bbbbbbbb, tttttttt;
-				__m128i yyyyyyyy = _mm_loadu_si128((__m128i *)&Y_ptr[column]);
-				__m128i uuuuuuuu = _mm_loadu_si128((__m128i *)&U_ptr[column]);
-				__m128i vvvvvvvv = _mm_loadu_si128((__m128i *)&V_ptr[column]);
-
-				yyyyyyyy = _mm_srli_epi16(yyyyyyyy, 1);//15-bit
-				uuuuuuuu = _mm_srli_epi16(uuuuuuuu, 1);//15-bit
-				vvvvvvvv = _mm_srli_epi16(vvvvvvvv, 1);//15-bit
-
-				yyyyyyyy = _mm_subs_epi16(yyyyyyyy, yoff_epi16); 
-				uuuuuuuu = _mm_subs_epi16(uuuuuuuu, uoff_epi16); 
-				vvvvvvvv = _mm_subs_epi16(vvvvvvvv, voff_epi16); 
-
-				yyyyyyyy = _mm_mulhi_epi16(yyyyyyyy, ymult_epi16);
-
-				rrrrrrrr = _mm_mulhi_epi16(vvvvvvvv, r_vmult_epi16);
-				rrrrrrrr = _mm_adds_epi16(rrrrrrrr, yyyyyyyy); 
-				rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 2); //12 to 14-bit
-
-				tttttttt = _mm_mulhi_epi16(uuuuuuuu, g_umult_epi16);
-				gggggggg = _mm_adds_epi16(yyyyyyyy, tttttttt);
-				tttttttt = _mm_mulhi_epi16(vvvvvvvv, g_vmult_epi16);
-				gggggggg = _mm_adds_epi16(gggggggg, tttttttt);
-				gggggggg = _mm_slli_epi16(gggggggg, 2); //12 to 14-bit
-
-				bbbbbbbb = _mm_mulhi_epi16(uuuuuuuu, b_umult_epi16);
-				bbbbbbbb = _mm_adds_epi16(bbbbbbbb, yyyyyyyy); 
-				bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 2); //12 to 14-bit
-
-				rrrrrrrr = _mm_adds_epi16(rrrrrrrr, overflowprotect_epi16); 
-				rrrrrrrr = _mm_subs_epu16(rrrrrrrr, overflowprotect_epi16); 
-				gggggggg = _mm_adds_epi16(gggggggg, overflowprotect_epi16); 
-				gggggggg = _mm_subs_epu16(gggggggg, overflowprotect_epi16); 
-				bbbbbbbb = _mm_adds_epi16(bbbbbbbb, overflowprotect_epi16); 
-				bbbbbbbb = _mm_subs_epu16(bbbbbbbb, overflowprotect_epi16); 
-
-				rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 2); //14 to 16-bit
-				gggggggg = _mm_slli_epi16(gggggggg, 2); //14 to 16-bit
-				bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 2); //14 to 16-bit
-
-				if(planar8pixel)
-				{
-					_mm_storeu_si128((__m128i *)&R_ptr[column*3], rrrrrrrr);
-					_mm_storeu_si128((__m128i *)&R_ptr[column*3+8], gggggggg);
-					_mm_storeu_si128((__m128i *)&R_ptr[column*3+16], bbbbbbbb);
-				}
-				else
-				{
-					_mm_storeu_si128((__m128i *)&R_ptr[column], rrrrrrrr);
-					_mm_storeu_si128((__m128i *)&G_ptr[column], gggggggg);
-					_mm_storeu_si128((__m128i *)&B_ptr[column], bbbbbbbb);
-				}
-
-			}
-		}
-		else
-		{
-			for(; column < width8; column+=8)
-			{
-				__m128i rrrrrrrr, gggggggg, bbbbbbbb, tttttttt;
-				__m128i yyyyyyyy = _mm_load_si128((__m128i *)&Y_ptr[column]);
-				__m128i uuuuuuuu = _mm_load_si128((__m128i *)&U_ptr[column]);
-				__m128i vvvvvvvv = _mm_load_si128((__m128i *)&V_ptr[column]);
-
-				yyyyyyyy = _mm_srli_epi16(yyyyyyyy, 1);//15-bit
-				uuuuuuuu = _mm_srli_epi16(uuuuuuuu, 1);//15-bit
-				vvvvvvvv = _mm_srli_epi16(vvvvvvvv, 1);//15-bit
-
-				yyyyyyyy = _mm_subs_epi16(yyyyyyyy, yoff_epi16); 
-				uuuuuuuu = _mm_subs_epi16(uuuuuuuu, uoff_epi16); 
-				vvvvvvvv = _mm_subs_epi16(vvvvvvvv, voff_epi16); 
-
-				yyyyyyyy = _mm_mulhi_epi16(yyyyyyyy, ymult_epi16);
-
-				rrrrrrrr = _mm_mulhi_epi16(vvvvvvvv, r_vmult_epi16);
-				rrrrrrrr = _mm_adds_epi16(rrrrrrrr, yyyyyyyy); 
-				rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 2); //12 to 14-bit
-
-				tttttttt = _mm_mulhi_epi16(uuuuuuuu, g_umult_epi16);
-				gggggggg = _mm_adds_epi16(yyyyyyyy, tttttttt);
-				tttttttt = _mm_mulhi_epi16(vvvvvvvv, g_vmult_epi16);
-				gggggggg = _mm_adds_epi16(gggggggg, tttttttt);
-				gggggggg = _mm_slli_epi16(gggggggg, 2); //12 to 14-bit
-
-				bbbbbbbb = _mm_mulhi_epi16(uuuuuuuu, b_umult_epi16);
-				bbbbbbbb = _mm_adds_epi16(bbbbbbbb, yyyyyyyy); 
-				bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 2); //12 to 14-bit
-
-				rrrrrrrr = _mm_adds_epi16(rrrrrrrr, overflowprotect_epi16); 
-				rrrrrrrr = _mm_subs_epu16(rrrrrrrr, overflowprotect_epi16); 
-				gggggggg = _mm_adds_epi16(gggggggg, overflowprotect_epi16); 
-				gggggggg = _mm_subs_epu16(gggggggg, overflowprotect_epi16); 
-				bbbbbbbb = _mm_adds_epi16(bbbbbbbb, overflowprotect_epi16); 
-				bbbbbbbb = _mm_subs_epu16(bbbbbbbb, overflowprotect_epi16); 
-
-				rrrrrrrr = _mm_slli_epi16(rrrrrrrr, 2); //14 to 16-bit
-				gggggggg = _mm_slli_epi16(gggggggg, 2); //14 to 16-bit
-				bbbbbbbb = _mm_slli_epi16(bbbbbbbb, 2); //14 to 16-bit
-
-				if(planar8pixel)
-				{
-					_mm_storeu_si128((__m128i *)&R_ptr[column*3], rrrrrrrr);
-					_mm_storeu_si128((__m128i *)&R_ptr[column*3+8], gggggggg);
-					_mm_storeu_si128((__m128i *)&R_ptr[column*3+16], bbbbbbbb);
-				}
-				else
-				{
-					_mm_store_si128((__m128i *)&R_ptr[column], rrrrrrrr);
-					_mm_store_si128((__m128i *)&G_ptr[column], gggggggg);
-					_mm_store_si128((__m128i *)&B_ptr[column], bbbbbbbb);
-				}
-			}
-		}
-	}
-#endif
 	// Process the rest of the column
 	for(; column < width; column ++) 
 	{
@@ -2079,7 +808,12 @@ void PlanarYUV16toPlanarRGB16(unsigned short *linebufYUV, unsigned short *linebu
 	}
 }
 
-void ChunkyRGB16toChunkyYUV16(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
+void PlanarYUV16toPlanarRGB16(unsigned short *linebufYUV, unsigned short *linebufRGB, int width, int colorspace)
+{
+	g_cfhd_simd.planar_yuv16to_planar_rgb16(linebufYUV, linebufRGB, width, colorspace);
+}
+
+void ChunkyRGB16toChunkyYUV16_scalar(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
 {
 	int column;
 	int shift = BITSUSED;
@@ -2254,126 +988,6 @@ void ChunkyRGB16toChunkyYUV16(unsigned short *linebufRGB, unsigned short *linebu
 
 	
 	column = 0;
-#if SSE2 && 1
-	{
-		__m128i yoff_epi16 = _mm_set1_epi16(y_offset);
-		__m128i uoff_epi16 = _mm_set1_epi16(u_offset);
-		__m128i voff_epi16 = _mm_set1_epi16(v_offset);
-
-		__m128i y_rmult_epi16 = _mm_set1_epi16(y_rmult);
-		__m128i y_gmult_epi16 = _mm_set1_epi16(y_gmult);
-		__m128i y_bmult_epi16 = _mm_set1_epi16(y_bmult);
-		__m128i u_rmult_epi16 = _mm_set1_epi16(-u_rmult);
-		__m128i u_gmult_epi16 = _mm_set1_epi16(-u_gmult);
-		__m128i u_bmult_epi16 = _mm_set1_epi16(u_bmult);
-		__m128i v_rmult_epi16 = _mm_set1_epi16(v_rmult);
-		__m128i v_gmult_epi16 = _mm_set1_epi16(-v_gmult);
-		__m128i v_bmult_epi16 = _mm_set1_epi16(-v_bmult);
-		__m128i rrrrrrrr = _mm_set1_epi16(0);
-		__m128i gggggggg = _mm_set1_epi16(0);
-		__m128i bbbbbbbb = _mm_set1_epi16(0);
-
-
-		__m128i overflowprotect_epi16 = _mm_set1_epi16(0x7fff-0x3fff);
-	
-		for(; column < width8; column+=8)
-		{
-			__m128i yyyyyyyy, uuuuuuuu, vvvvvvvv, tttttttt;
-
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, linebufRGB[0], 0);
-			gggggggg = _mm_insert_epi16(gggggggg, linebufRGB[1], 0);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, linebufRGB[2], 0);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, linebufRGB[3], 1);
-			gggggggg = _mm_insert_epi16(gggggggg, linebufRGB[4], 1);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, linebufRGB[5], 1);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, linebufRGB[6], 2);
-			gggggggg = _mm_insert_epi16(gggggggg, linebufRGB[7], 2);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, linebufRGB[8], 2);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, linebufRGB[9], 3);
-			gggggggg = _mm_insert_epi16(gggggggg, linebufRGB[10], 3);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, linebufRGB[11], 3);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, linebufRGB[12], 4);
-			gggggggg = _mm_insert_epi16(gggggggg, linebufRGB[13], 4);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, linebufRGB[14], 4);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, linebufRGB[15], 5);
-			gggggggg = _mm_insert_epi16(gggggggg, linebufRGB[16], 5);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, linebufRGB[17], 5);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, linebufRGB[18], 6);
-			gggggggg = _mm_insert_epi16(gggggggg, linebufRGB[19], 6);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, linebufRGB[20], 6);
-			rrrrrrrr = _mm_insert_epi16(rrrrrrrr, linebufRGB[21], 7);
-			gggggggg = _mm_insert_epi16(gggggggg, linebufRGB[22], 7);
-			bbbbbbbb = _mm_insert_epi16(bbbbbbbb, linebufRGB[23], 7);
-			linebufRGB += 24;
-
-			rrrrrrrr = _mm_srli_epi16(rrrrrrrr, 1);//15-bit
-			gggggggg = _mm_srli_epi16(gggggggg, 1);//15-bit
-			bbbbbbbb = _mm_srli_epi16(bbbbbbbb, 1);//15-bit
-
-			yyyyyyyy = _mm_mulhi_epi16(rrrrrrrr, y_rmult_epi16);
-			tttttttt = _mm_mulhi_epi16(gggggggg, y_gmult_epi16);
-			yyyyyyyy = _mm_adds_epi16(yyyyyyyy, tttttttt);
-			tttttttt = _mm_mulhi_epi16(bbbbbbbb, y_bmult_epi16);
-			yyyyyyyy = _mm_adds_epi16(yyyyyyyy, tttttttt);
-			yyyyyyyy = _mm_slli_epi16(yyyyyyyy, 2); //12 to 14-bit
-			yyyyyyyy = _mm_adds_epi16(yyyyyyyy, yoff_epi16); 
-			
-			uuuuuuuu = _mm_mulhi_epi16(rrrrrrrr, u_rmult_epi16); //15 bit
-			tttttttt = _mm_mulhi_epi16(gggggggg, u_gmult_epi16);
-			uuuuuuuu = _mm_adds_epi16(uuuuuuuu, tttttttt);
-			tttttttt = _mm_mulhi_epi16(bbbbbbbb, u_bmult_epi16);
-			uuuuuuuu = _mm_adds_epi16(uuuuuuuu, tttttttt);;
-			uuuuuuuu = _mm_slli_epi16(uuuuuuuu, 2); //12 to 14-bit
-			uuuuuuuu = _mm_adds_epi16(uuuuuuuu, uoff_epi16); 
-			
-			vvvvvvvv = _mm_mulhi_epi16(rrrrrrrr, v_rmult_epi16); //15 bit
-			tttttttt = _mm_mulhi_epi16(gggggggg, v_gmult_epi16);
-			vvvvvvvv = _mm_adds_epi16(vvvvvvvv, tttttttt);
-			tttttttt = _mm_mulhi_epi16(bbbbbbbb, v_bmult_epi16);
-			vvvvvvvv = _mm_adds_epi16(vvvvvvvv, tttttttt);;
-			vvvvvvvv = _mm_slli_epi16(vvvvvvvv, 2); //12 to 14-bit
-			vvvvvvvv = _mm_adds_epi16(vvvvvvvv, voff_epi16); 
-
-			yyyyyyyy = _mm_adds_epi16(yyyyyyyy, overflowprotect_epi16); 
-			yyyyyyyy = _mm_subs_epu16(yyyyyyyy, overflowprotect_epi16); 
-			uuuuuuuu = _mm_adds_epi16(uuuuuuuu, overflowprotect_epi16); 
-			uuuuuuuu = _mm_subs_epu16(uuuuuuuu, overflowprotect_epi16); 
-			vvvvvvvv = _mm_adds_epi16(vvvvvvvv, overflowprotect_epi16); 
-			vvvvvvvv = _mm_subs_epu16(vvvvvvvv, overflowprotect_epi16); 
-
-			yyyyyyyy = _mm_slli_epi16(yyyyyyyy, 2); //14 to 16-bit
-			uuuuuuuu = _mm_slli_epi16(uuuuuuuu, 2); //14 to 16-bit
-			vvvvvvvv = _mm_slli_epi16(vvvvvvvv, 2); //14 to 16-bit
-
-			
-			linebufYUV[0] = _mm_extract_epi16(yyyyyyyy, 0);
-			linebufYUV[1] = _mm_extract_epi16(uuuuuuuu, 0);
-			linebufYUV[2] = _mm_extract_epi16(vvvvvvvv, 0);
-			linebufYUV[3] = _mm_extract_epi16(yyyyyyyy, 1);
-			linebufYUV[4] = _mm_extract_epi16(uuuuuuuu, 1);
-			linebufYUV[5] = _mm_extract_epi16(vvvvvvvv, 1);
-			linebufYUV[6] = _mm_extract_epi16(yyyyyyyy, 2);
-			linebufYUV[7] = _mm_extract_epi16(uuuuuuuu, 2);
-			linebufYUV[8] = _mm_extract_epi16(vvvvvvvv, 2);
-			linebufYUV[9] = _mm_extract_epi16(yyyyyyyy, 3);
-			linebufYUV[10] = _mm_extract_epi16(uuuuuuuu, 3);
-			linebufYUV[11] = _mm_extract_epi16(vvvvvvvv, 3);
-			linebufYUV[12] = _mm_extract_epi16(yyyyyyyy, 4);
-			linebufYUV[13] = _mm_extract_epi16(uuuuuuuu, 4);
-			linebufYUV[14] = _mm_extract_epi16(vvvvvvvv, 4);
-			linebufYUV[15] = _mm_extract_epi16(yyyyyyyy, 5);
-			linebufYUV[16] = _mm_extract_epi16(uuuuuuuu, 5);
-			linebufYUV[17] = _mm_extract_epi16(vvvvvvvv, 5);
-			linebufYUV[18] = _mm_extract_epi16(yyyyyyyy, 6);
-			linebufYUV[19] = _mm_extract_epi16(uuuuuuuu, 6);
-			linebufYUV[20] = _mm_extract_epi16(vvvvvvvv, 6);
-			linebufYUV[21] = _mm_extract_epi16(yyyyyyyy, 7);
-			linebufYUV[22] = _mm_extract_epi16(uuuuuuuu, 7);
-			linebufYUV[23] = _mm_extract_epi16(vvvvvvvv, 7);
-			linebufYUV += 24;
-		}
-	}
-#endif
 
 
 	// Process the rest of the column
@@ -2412,6 +1026,11 @@ void ChunkyRGB16toChunkyYUV16(unsigned short *linebufRGB, unsigned short *linebu
 	}		
 }
 
+void ChunkyRGB16toChunkyYUV16(unsigned short *linebufRGB, unsigned short *linebufYUV, int width, int colorspace)
+{
+	g_cfhd_simd.chunky_rgb16to_chunky_yuv16(linebufRGB, linebufYUV, width, colorspace);
+}
+
 
 void ChunkyRGB16toChunkyYUYV16(int width, int height, 
 							  unsigned short *rgb16, int RGBpitch, 
@@ -2438,8 +1057,8 @@ void ChunkyRGB16toChunkyYUYV16(int width, int height,
 		linebufRGB = (unsigned short *)malloc(width * 6);
 		linebufYUV = (unsigned short *)malloc(width * 6);
 #else
-		linebufRGB = (unsigned short *)_mm_malloc(width*6,16);
-		linebufYUV = (unsigned short *)_mm_malloc(width*6,16);
+		linebufRGB = (unsigned short *)MEMORY_ALIGNED_ALLOC(width*6,16);
+		linebufYUV = (unsigned short *)MEMORY_ALIGNED_ALLOC(width*6,16);
 #endif
 		allocatedLines = 1;
 	}
@@ -2467,9 +1086,9 @@ void ChunkyRGB16toChunkyYUYV16(int width, int height,
 			free(linebufYUV);
 #else
 		if (linebufRGB)
-			_mm_free(linebufRGB);
+			MEMORY_ALIGNED_FREE(linebufRGB);
 		if (linebufYUV)
-			_mm_free(linebufYUV);
+			MEMORY_ALIGNED_FREE(linebufYUV);
 #endif
 	}
 }
@@ -2503,8 +1122,8 @@ void ChunkyYUYV16toChunkyRGB16(int width, int height,
 		linebufRGB = (unsigned short *)malloc(width * 6);
 		linebufYUV = (unsigned short *)malloc(width * 6);
 #else
-		linebufRGB = (unsigned short *)_mm_malloc(width*6,16);
-		linebufYUV = (unsigned short *)_mm_malloc(width*6,16);
+		linebufRGB = (unsigned short *)MEMORY_ALIGNED_ALLOC(width*6,16);
+		linebufYUV = (unsigned short *)MEMORY_ALIGNED_ALLOC(width*6,16);
 #endif
 		allocatedLines = 1;
 	}
@@ -2529,9 +1148,9 @@ void ChunkyYUYV16toChunkyRGB16(int width, int height,
 			free(linebufYUV);
 #else
 		if (linebufRGB)
-			_mm_free(linebufRGB);
+			MEMORY_ALIGNED_FREE(linebufRGB);
 		if (linebufYUV)
-			_mm_free(linebufYUV);
+			MEMORY_ALIGNED_FREE(linebufYUV);
 #endif
 	}
 }

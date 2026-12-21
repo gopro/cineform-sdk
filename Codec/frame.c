@@ -24,8 +24,8 @@
 #include <string.h>
 #include <assert.h>
 #include <math.h>
-#include <emmintrin.h>		// SSE2 intrinsics
 #include "config.h"
+#include "cfhd_simd.h"
 #include "frame.h"
 #include "wavelet.h"
 #include "color.h"
@@ -41,7 +41,6 @@
 
 #define DEBUG  (1 && _DEBUG)
 #define TIMING (1 && _TIMING)
-#define XMMOPT (1 && _XMMOPT)
 
 // Performance measurements
 #if TIMING
@@ -119,7 +118,6 @@ typedef union
              short     s16[8];
     unsigned char      u8[16];
              char      s8[16];
-    __m128i            m128;
 } m128i;
 
 
@@ -375,7 +373,7 @@ void ConvertPackedToFrame(uint8_t *data, int width, int height, int pitch, FRAME
 
 
 // Faster version of ConvertRGBToFrame8uNoIPP using MMX intrinsics
-void ConvertRGB32to10bitYUVFrame(uint8_t *rgb, int pitch, FRAME *frame,  uint8_t *scratch, int scratchsize, int color_space,
+void ConvertRGB32to10bitYUVFrame_scalar(uint8_t *rgb, int pitch, FRAME *frame,  uint8_t *scratch, int scratchsize, int color_space,
 								 int precision, int srcHasAlpha, int rgbaswap)
 {
 	ROI roi;
@@ -477,26 +475,6 @@ void ConvertRGB32to10bitYUVFrame(uint8_t *rgb, int pitch, FRAME *frame,  uint8_t
 		{
 			int column = 0;
 
-#if (1 && XMMOPT)
-			int column_step = 16;
-			int post_column = roi.width - (roi.width % column_step);
-
-			__m128i *Y_ptr = (__m128i *)Y_row;
-			__m128i *U_ptr = (__m128i *)U_row;
-			__m128i *V_ptr = (__m128i *)V_row;
-			__m128i Y = _mm_set1_epi16(64);
-			__m128i UV = _mm_set1_epi16(512);
-			// Convert to YUYV in sets of 2 pixels
-
-			for(; column < post_column; column += column_step)
-			{
-				*Y_ptr++ = Y;
-				*Y_ptr++ = Y;
-				*U_ptr++ = UV;
-				*V_ptr++ = UV;
-			}
-
-#endif
 			// Process the rest of the column
 
 			Y_row16 = (PIXEL *)Y_row;
@@ -540,6 +518,11 @@ void ConvertRGB32to10bitYUVFrame(uint8_t *rgb, int pitch, FRAME *frame,  uint8_t
 		frame->format = FRAME_FORMAT_GRAY;
 #endif
 	}
+}
+
+void ConvertRGB32to10bitYUVFrame(uint8_t *rgb, int pitch, FRAME *frame,  uint8_t *scratch, int scratchsize, int color_space, int precision, int srcHasAlpha, int rgbaswap)
+{
+	g_cfhd_simd.convert_rgb32to10bit_yuv_frame(rgb, pitch, frame, scratch, scratchsize, color_space, precision, srcHasAlpha, rgbaswap);
 }
 
 
@@ -1102,7 +1085,7 @@ void ConvertYV12to10bitYUVFrame(uint8_t *nv12, int pitch, FRAME *frame,  uint8_t
 }
 
 
-void ConvertYUYVToFrame16s(uint8_t *yuv, int pitch, FRAME *frame, uint8_t *buffer)
+void ConvertYUYVToFrame16s_scalar(uint8_t *yuv, int pitch, FRAME *frame, uint8_t *buffer)
 {
 	IMAGE *y_image;
 	IMAGE *u_image;
@@ -1171,96 +1154,6 @@ void ConvertYUYVToFrame16s(uint8_t *yuv, int pitch, FRAME *frame, uint8_t *buffe
 		column = 0;
 
 #if MMXSUPPORTED //TODO DANREMOVE
-#if (1 && XMMOPT)
-
-		for (; column < post_column; column += column_step)
-		{
-			__m128i yuyv1_epu8;		// Interleaved bytes of luma and chroma
-			__m128i yuyv2_epu8;		// Interleaved bytes of luma and chroma
-			__m128i yyyy1_epu16;
-			__m128i yyyy2_epu16;
-			__m128i yyyy1_epu8;
-			__m128i yyyy2_epu8;
-			__m128i vvvv_epu8;
-			__m128i uuuu_epu8;
-			__m128i vvvv1_epi32;
-			__m128i vvvv2_epi32;
-			__m128i uuuu1_epi32;
-			__m128i uuuu2_epi32;
-			__m128i vvvv1_epi16;
-			__m128i vvvv2_epi16;
-			__m128i uuuu1_epi16;
-			__m128i uuuu2_epi16;
-#if 0
-			__m128i black_epi16 = _mm_set1_epi16(COLOR_CHROMA_ZERO);
-#endif
-			// Load sixteen bytes of packed luma and chroma
-			yuyv1_epu8 = _mm_load_si128(yuyv_ptr++);
-
-			// Zero the chroma bytes
-			//yyyy1_epu16 = _mm_slli_epi16(yuyv1_epu8, 8);
-			//yyyy1_epu16 = _mm_srli_epi16(yyyy1_epu16, 8);
-			yyyy1_epu16 = _mm_and_si128(yuyv1_epu8, _mm_set1_epi16(0x00FF));
-
-			// Load sixteen bytes of packed luma and chroma
-			yuyv2_epu8 = _mm_load_si128(yuyv_ptr++);
-
-			// Store eight words of luma
-			_mm_store_si128(yyyy_ptr++, yyyy1_epu16);
-
-			// Zero the chroma bytes
-			//yyyy2_epu16 = _mm_slli_epi16(yuyv2_epu8, 8);
-			//yyyy2_epu16 = _mm_srli_epi16(yyyy2_epu16, 8);
-			yyyy2_epu16 = _mm_and_si128(yuyv2_epu8, _mm_set1_epi16(0x00FF));
-
-			// Pack eight bytes of luma and store
-			//yyyy1_epu8 = _mm_packs_epu16(yyyy1_epu16, yyyy2_epu16);
-			//*(yyyy_eptr++) = yyyy1_epu8;
-
-			// Store eight words of luma
-			_mm_store_si128(yyyy_ptr++, yyyy2_epu16);
-
-			// Zero the luma in each of the yuyv registers
-			//uvuv1_epi16 = _mm_srli_epi16(yuyv1_epu8, 8);
-			//uvuv2_epi16 = _mm_srli_epi16(yuyv2_epu8, 8);
-
-			// Zero the luma and u chroma
-			//vvvv1_epi32 = _mm_slli_epi32(uvuv1_epi16, 24);
-			//vvvv1_epi32 = _mm_srli_epi32(vvvv1_epi32, 24);
-			vvvv1_epi32 = _mm_and_si128(yuyv1_epu8, _mm_set1_epi32(0x0000FF00));
-			vvvv1_epi32 = _mm_srli_si128(vvvv1_epi32, 1);
-
-			//vvvv2_epi32 = _mm_slli_epi32(uvuv2_epi16, 24);
-			//vvvv2_epi32 = _mm_srli_epi32(vvvv2_epi32, 24);
-			vvvv2_epi32 = _mm_and_si128(yuyv2_epu8, _mm_set1_epi32(0x0000FF00));
-			vvvv2_epi32 = _mm_srli_si128(vvvv2_epi32, 1);
-
-			// Pack eight words of v chroma
-			vvvv1_epi16 = _mm_packs_epi32(vvvv1_epi32, vvvv2_epi32);
-
-			// Store eight words of v chroma
-			_mm_store_si128(vvvv_ptr++, vvvv1_epi16);
-
-			// Zero the luma and v chroma
-			//uuuu1_epi32 = _mm_srli_epi32(uvuv1_epi16, 16);
-			//uuuu2_epi32 = _mm_srli_epi32(uvuv2_epi16, 16);
-			uuuu1_epi32 = _mm_and_si128(yuyv1_epu8, _mm_set1_epi32(0xFF000000));
-			uuuu1_epi32 = _mm_srli_si128(uuuu1_epi32, 3);
-
-			uuuu2_epi32 = _mm_and_si128(yuyv2_epu8, _mm_set1_epi32(0xFF000000));
-			uuuu2_epi32 = _mm_srli_si128(uuuu2_epi32, 3);
-
-			// Pack eight words of u chroma
-			uuuu1_epi16 = _mm_packs_epi32(uuuu1_epi32, uuuu2_epi32);
-
-			// Store eight words of u chroma
-			_mm_store_si128(uuuu_ptr++, uuuu1_epi16);
-		}
-
-		// Should have exited the loop at the post processing column
-		assert(column == post_column);
-
-#endif
 #endif
 
 		// Process the rest of the column
@@ -1311,6 +1204,11 @@ void ConvertYUYVToFrame16s(uint8_t *yuv, int pitch, FRAME *frame, uint8_t *buffe
 		// Set the pixel type
 		image->pixel_type[0] = PIXEL_TYPE_16S;
 	}
+}
+
+void ConvertYUYVToFrame16s(uint8_t *yuv, int pitch, FRAME *frame, uint8_t *buffer)
+{
+	g_cfhd_simd.convert_yuyv_to_frame16s(yuv, pitch, frame, buffer);
 }
 
 
@@ -1377,13 +1275,6 @@ void ConvertV210ToFrame8u(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffe
 		// Start processing the row at the first column
 		int column = 0;
 
-#if (0 && XMMOPT)
-
-		/***** Add code for the fast loop here *****/
-
-
-		assert(column == post_column);
-#endif
 
 		// Process the rest of the row
 		for (; column < width; column += 2)
@@ -1422,6 +1313,7 @@ void ConvertV210ToFrame8u(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffe
 		image->pixel_type[0] = PIXEL_TYPE_8U;
 	}
 }
+
 #endif
 //#endif
 
@@ -1488,13 +1380,6 @@ void ConvertV210ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 		// Start processing the row at the first column
 		int column = 0;
 
-#if (0 && XMMOPT)
-
-		/***** Add code for the fast loop here *****/
-
-
-		assert(column == post_column);
-#endif
 
 		// Process the rest of the row
 		for (; column < width; column += 2)
@@ -1642,7 +1527,7 @@ void ConvertYU64ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 
 
 // Convert the packed 8-bit BAYER RGB to planes of 16-bit RGBA
-void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+void ConvertBYR1ToFrame16s_scalar(int bayer_format, uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
 {
 	IMAGE *g_image;
 	IMAGE *rg_diff_image;
@@ -1699,484 +1584,34 @@ void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *fr
 		uint8_t *line1 = &byr1_row_ptr[row * pitch];
 		uint8_t *line2 = line1 + (pitch>>1);
 
-		__m128i *line1ptr_epi16 = (__m128i *)line1;
-		__m128i *line2ptr_epi16 = (__m128i *)line2;
-		__m128i *gptr_epi16 = (__m128i *)g_row_ptr;
-		__m128i *gdiffptr_epi16 = (__m128i *)gdiff_row_ptr;
-		__m128i *rgptr_epi16 = (__m128i *)rg_row_ptr;
-		__m128i *bgptr_epi16 = (__m128i *)bg_row_ptr;
-
-
-		__m128i row_epi16;
-		__m128i row1a_epi16;
-		__m128i row2a_epi16;
-		__m128i row1b_epi16;
-		__m128i row2b_epi16;
-
-		__m128i g1_epi16;
-		__m128i g2_epi16;
-		__m128i r_epi16;
-		__m128i b_epi16;
-
-		__m128i temp_epi16;
-		__m128i g_epi16;
-		__m128i gdiff_epi16;
-		__m128i rg_epi16;
-		__m128i bg_epi16;
-
-		const __m128i rounding_epi16 = _mm_set1_epi16(512);
-		const __m128i rounding256_epi16 = _mm_set1_epi16(256);
-		const __m128i zero_epi16 = _mm_set1_epi16(0);
-		const __m128i one_epi16 = _mm_set1_epi16(1);
-
-		switch(bayer_format)
+		for (x = 0; x < width; x++)
 		{
+			int r, g1, g2, b, g;
+			switch (bayer_format)
+			{
 			case BAYER_FORMAT_RED_GRN:
-				for(x=0; x<width; x+=8)
-				{
-					// Read the first group of 16 8-bit packed pixels
-					row_epi16 = _mm_load_si128(line1ptr_epi16++);
-					row1a_epi16 = _mm_unpacklo_epi8(row_epi16,zero_epi16);
-
-					// Read the first group of 8 16-bit packed 12-bit pixels
-					//row1a_epi16 = _mm_load_si128(line1ptr_epi16++);
-					//g1 and r  r0 g0 r1 g1 r2 g2 r3 g3
-					row1a_epi16 = _mm_shufflehi_epi16(row1a_epi16,_MM_SHUFFLE(2,0,3,1));
-					//g0 g1 r0 r1 r2 g2 r3 g3  _mm_shufflehi_epi16
-					row1a_epi16 = _mm_shufflelo_epi16(row1a_epi16,_MM_SHUFFLE(2,0,3,1));
-					//g0 g1 r0 r1 g2 g3 r2 r3  _mm_shufflelo_epi16
-					row1a_epi16 = _mm_shuffle_epi32(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 r0r1 r2r3  _mm_shuffle_epi32
-
-					row1b_epi16 = _mm_unpackhi_epi8(row_epi16,zero_epi16);
-					//row1b_epi16 = _mm_load_si128(line1ptr_epi16++);
-					//g1 and r  r4 g4 r5 g5 r6 g6 r7 g7
-					row1b_epi16 = _mm_shufflehi_epi16(row1b_epi16,_MM_SHUFFLE(2,0,3,1));
-					//g4 g5 r4 r5 r6 g6 r7 g7  _mm_shufflehi_epi16
-					row1b_epi16 = _mm_shufflelo_epi16(row1b_epi16,_MM_SHUFFLE(2,0,3,1));
-					//g4 g5 r4 r5 g6 g7 r6 r7  _mm_shufflelo_epi16
-					row1b_epi16 = _mm_shuffle_epi32(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g4g5 g6g7 r4r5 r6r7  _mm_shuffle_epi32
-
-
-					r_epi16 = 	_mm_unpackhi_epi32(row1a_epi16, row1b_epi16);
-					//g0g1 g4g5 g2g3 g6g7  _mm_unpackhi_epi32
-					r_epi16 = 	_mm_shuffle_epi32(r_epi16, _MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-					g1_epi16 = 	_mm_unpacklo_epi32(row1a_epi16, row1b_epi16);
-					//r0r1 r4r5 r2r3 r6r7  _mm_unpacklo_epi32
-					g1_epi16 = 	_mm_shuffle_epi32(g1_epi16, _MM_SHUFFLE(3,1,2,0));
-					//r0r1 r2r3 r4r5 r6r7  _mm_shuffle_epi32
-
-
-
-
-					// Read the first group of 16 8-bit packed pixels
-					row_epi16 = _mm_load_si128(line2ptr_epi16++);
-					row2a_epi16 = _mm_unpacklo_epi8(row_epi16,zero_epi16);
-
-					//row2a_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  g b g b g b g b
-					row2a_epi16 = _mm_shufflehi_epi16(row2a_epi16,_MM_SHUFFLE(2,0,3,1));
-					row2a_epi16 = _mm_shufflelo_epi16(row2a_epi16,_MM_SHUFFLE(2,0,3,1));
-					row2a_epi16 = _mm_shuffle_epi32(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//b0b1 b2b3 g0g1 g2g3  _mm_shuffle_epi32
-
-					row2b_epi16 = _mm_unpackhi_epi8(row_epi16,zero_epi16);
-					//row2b_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  g b g b g b g b
-					row2b_epi16 = _mm_shufflehi_epi16(row2b_epi16,_MM_SHUFFLE(2,0,3,1));
-					row2b_epi16 = _mm_shufflelo_epi16(row2b_epi16,_MM_SHUFFLE(2,0,3,1));
-					row2b_epi16 = _mm_shuffle_epi32(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//b4b5 b6b7 g4g5 g6g7  _mm_shuffle_epi32
-
-
-					g2_epi16 = 	_mm_unpackhi_epi32(row2a_epi16, row2b_epi16);
-					//b0b1 b4b5 b2b3 b6b7  _mm_unpackhi_epi32
-					g2_epi16 = 	_mm_shuffle_epi32(g2_epi16, _MM_SHUFFLE(3,1,2,0));
-					//b0b1 b2b3 b4b5 b6b7  _mm_shuffle_epi32
-
-
-					b_epi16 = 	_mm_unpacklo_epi32(row2a_epi16, row2b_epi16);
-					//g0g1 g4g5 g2g3 g6g7  _mm_unpacklo_epi32
-					b_epi16 = 	_mm_shuffle_epi32(b_epi16, _MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-
-					//*g_row_ptr++ = (g<<1)+1;
-					g_epi16 = _mm_adds_epi16(g1_epi16,g2_epi16);
-					temp_epi16 = _mm_slli_epi16(g_epi16, 1);
-					temp_epi16 = _mm_adds_epi16(temp_epi16,one_epi16);
-					_mm_store_si128(gptr_epi16++, temp_epi16);
-
-					//*rg_row_ptr++ = (r<<1)-g+512;
-					rg_epi16 = _mm_slli_epi16(r_epi16, 1);
-					rg_epi16 = _mm_subs_epi16(rg_epi16, g_epi16);
-					rg_epi16 = _mm_adds_epi16(rg_epi16,rounding_epi16);
-					_mm_store_si128(rgptr_epi16++, rg_epi16);
-
-					//*bg_row_ptr++ = (b<<1)-g+512;
-					bg_epi16 = _mm_slli_epi16(b_epi16, 1);
-					bg_epi16 = _mm_subs_epi16(bg_epi16, g_epi16);
-					bg_epi16 = _mm_adds_epi16(bg_epi16,rounding_epi16);
-					_mm_store_si128(bgptr_epi16++, bg_epi16);
-
-					//*gdiff_row_ptr++ = (g1-g2+256)<<1;
-					gdiff_epi16 = _mm_subs_epi16(g1_epi16, g2_epi16);
-					gdiff_epi16 = _mm_adds_epi16(gdiff_epi16,rounding256_epi16);
-					gdiff_epi16 = _mm_slli_epi16(gdiff_epi16, 1);
-					_mm_store_si128(gdiffptr_epi16++, gdiff_epi16);
-
-
-
-				/*	r = *line1++;
-					g1 = *line1++;
-					g2 = *line2++;
-					b = *line2++;
-
-					// 10 bit
-					g = (g1+g2);
-					*g_row_ptr++ = (g<<1)+1;
-					*rg_row_ptr++ = (r<<1)-g+512;
-					*bg_row_ptr++ = (b<<1)-g+512;
-					*gdiff_row_ptr++ = (g1-g2+256)<<1;
-					*/
-				}
+			default:
+				r  = line1[2 * x];     g1 = line1[2 * x + 1];
+				g2 = line2[2 * x];     b  = line2[2 * x + 1];
 				break;
-
 			case BAYER_FORMAT_GRN_RED:
-				for(x=0; x<width; x+=8)
-				{
-					// Read the first group of 16 8-bit packed pixels
-					row_epi16 = _mm_load_si128(line1ptr_epi16++);
-					row1a_epi16 = _mm_unpacklo_epi8(row_epi16,zero_epi16);
-
-					// Read the first group of 8 16-bit packed 12-bit pixels
-					//row1a_epi16 = _mm_load_si128(line1ptr_epi16++);
-					//g1 and r  g0 r0 g1 r1 g2 r2 g3 r3
-					row1a_epi16 = _mm_shufflehi_epi16(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g0 g1 r0 r1 g2 r2 g3 r3  _mm_shufflehi_epi16
-					row1a_epi16 = _mm_shufflelo_epi16(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g0 g1 r0 r1 g2 g3 r2 r3  _mm_shufflelo_epi16
-					row1a_epi16 = _mm_shuffle_epi32(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 r0r1 r2r3  _mm_shuffle_epi32
-
-					row1b_epi16 = _mm_unpackhi_epi8(row_epi16,zero_epi16);
-					//row1b_epi16 = _mm_load_si128(line1ptr_epi16++);
-					//g1 and r  g4 r4 g5 r5 g6 r6 g7 r7
-					row1b_epi16 = _mm_shufflehi_epi16(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g4 g5 r4 r5 g6 r6 g7 r7  _mm_shufflehi_epi16
-					row1b_epi16 = _mm_shufflelo_epi16(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g4 g5 r4 r5 g6 g7 r6 r7  _mm_shufflelo_epi16
-					row1b_epi16 = _mm_shuffle_epi32(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g4g5 g6g7 r4r5 r6r7  _mm_shuffle_epi32
-
-
-					r_epi16 = 	_mm_unpackhi_epi32(row1a_epi16, row1b_epi16);
-					//g0g1 g4g5 g2g3 g6g7  _mm_unpackhi_epi32
-					r_epi16 = 	_mm_shuffle_epi32(r_epi16, _MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-					g1_epi16 = 	_mm_unpacklo_epi32(row1a_epi16, row1b_epi16);
-					//r0r1 r4r5 r2r3 r6r7  _mm_unpacklo_epi32
-					g1_epi16 = 	_mm_shuffle_epi32(g1_epi16, _MM_SHUFFLE(3,1,2,0));
-					//r0r1 r2r3 r4r5 r6r7  _mm_shuffle_epi32
-
-
-
-
-					// Read the first group of 16 8-bit packed pixels
-					row_epi16 = _mm_load_si128(line2ptr_epi16++);
-					row2a_epi16 = _mm_unpacklo_epi8(row_epi16,zero_epi16);
-
-					//row2a_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  b g b g b g b g
-					row2a_epi16 = _mm_shufflehi_epi16(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-					row2a_epi16 = _mm_shufflelo_epi16(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-					row2a_epi16 = _mm_shuffle_epi32(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//b0b1 b2b3 g0g1 g2g3  _mm_shuffle_epi32
-
-					row2b_epi16 = _mm_unpackhi_epi8(row_epi16,zero_epi16);
-					//row2b_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  b g b g b g b g
-					row2b_epi16 = _mm_shufflehi_epi16(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-					row2b_epi16 = _mm_shufflelo_epi16(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-					row2b_epi16 = _mm_shuffle_epi32(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//b4b5 b6b7 g4g5 g6g7  _mm_shuffle_epi32
-
-
-					g2_epi16 = 	_mm_unpackhi_epi32(row2a_epi16, row2b_epi16);
-					//b0b1 b4b5 b2b3 b6b7  _mm_unpackhi_epi32
-					g2_epi16 = 	_mm_shuffle_epi32(g2_epi16, _MM_SHUFFLE(3,1,2,0));
-					//b0b1 b2b3 b4b5 b6b7  _mm_shuffle_epi32
-
-
-					b_epi16 = 	_mm_unpacklo_epi32(row2a_epi16, row2b_epi16);
-					//g0g1 g4g5 g2g3 g6g7  _mm_unpacklo_epi32
-					b_epi16 = 	_mm_shuffle_epi32(b_epi16, _MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-
-					//*g_row_ptr++ = (g<<1)+1;
-					g_epi16 = _mm_adds_epi16(g1_epi16,g2_epi16);
-					temp_epi16 = _mm_slli_epi16(g_epi16, 1);
-					temp_epi16 = _mm_adds_epi16(temp_epi16,one_epi16);
-					_mm_store_si128(gptr_epi16++, temp_epi16);
-
-					//*rg_row_ptr++ = (r<<1)-g+512;
-					rg_epi16 = _mm_slli_epi16(r_epi16, 1);
-					rg_epi16 = _mm_subs_epi16(rg_epi16, g_epi16);
-					rg_epi16 = _mm_adds_epi16(rg_epi16,rounding_epi16);
-					_mm_store_si128(rgptr_epi16++, rg_epi16);
-
-					//*bg_row_ptr++ = (b<<1)-g+512;
-					bg_epi16 = _mm_slli_epi16(b_epi16, 1);
-					bg_epi16 = _mm_subs_epi16(bg_epi16, g_epi16);
-					bg_epi16 = _mm_adds_epi16(bg_epi16,rounding_epi16);
-					_mm_store_si128(bgptr_epi16++, bg_epi16);
-
-					//*gdiff_row_ptr++ = (g1-g2+256)<<1;
-					gdiff_epi16 = _mm_subs_epi16(g1_epi16, g2_epi16);
-					gdiff_epi16 = _mm_adds_epi16(gdiff_epi16,rounding256_epi16);
-					gdiff_epi16 = _mm_slli_epi16(gdiff_epi16, 1);
-					_mm_store_si128(gdiffptr_epi16++, gdiff_epi16);
-
-
-
-				/*	g1 = *line1++;
-					r = *line1++;
-					b = *line2++;
-					g2 = *line2++;
-
-					// 10 bit
-					g = (g1+g2);
-					*g_row_ptr++ = (g<<1)+1;
-					*rg_row_ptr++ = (r<<1)-g+512;
-					*bg_row_ptr++ = (b<<1)-g+512;
-					*gdiff_row_ptr++ = (g1-g2+256)<<1;
-					*/
-				}
+				g1 = line1[2 * x];     r  = line1[2 * x + 1];
+				b  = line2[2 * x];     g2 = line2[2 * x + 1];
 				break;
-
 			case BAYER_FORMAT_BLU_GRN:
-				for(x=0; x<width; x+=8)
-				{
-					// Read the first group of 16 8-bit packed pixels
-					row_epi16 = _mm_load_si128(line1ptr_epi16++);
-					row1a_epi16 = _mm_unpacklo_epi8(row_epi16,zero_epi16);
-
-					// Read the first group of 8 16-bit packed 12-bit pixels
-					//row1a_epi16 = _mm_load_si128(line1ptr_epi16++);
-					//g1 and r  r0 g0 r1 g1 r2 g2 r3 g3
-					row1a_epi16 = _mm_shufflehi_epi16(row1a_epi16,_MM_SHUFFLE(2,0,3,1));
-					//g0 g1 r0 r1 r2 g2 r3 g3  _mm_shufflehi_epi16
-					row1a_epi16 = _mm_shufflelo_epi16(row1a_epi16,_MM_SHUFFLE(2,0,3,1));
-					//g0 g1 r0 r1 g2 g3 r2 r3  _mm_shufflelo_epi16
-					row1a_epi16 = _mm_shuffle_epi32(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 r0r1 r2r3  _mm_shuffle_epi32
-
-					row1b_epi16 = _mm_unpackhi_epi8(row_epi16,zero_epi16);
-					//row1b_epi16 = _mm_load_si128(line1ptr_epi16++);
-					//g1 and r  r4 g4 r5 g5 r6 g6 r7 g7
-					row1b_epi16 = _mm_shufflehi_epi16(row1b_epi16,_MM_SHUFFLE(2,0,3,1));
-					//g4 g5 r4 r5 r6 g6 r7 g7  _mm_shufflehi_epi16
-					row1b_epi16 = _mm_shufflelo_epi16(row1b_epi16,_MM_SHUFFLE(2,0,3,1));
-					//g4 g5 r4 r5 g6 g7 r6 r7  _mm_shufflelo_epi16
-					row1b_epi16 = _mm_shuffle_epi32(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g4g5 g6g7 r4r5 r6r7  _mm_shuffle_epi32
-
-
-					b_epi16 = 	_mm_unpackhi_epi32(row1a_epi16, row1b_epi16);
-					//g0g1 g4g5 g2g3 g6g7  _mm_unpackhi_epi32
-					b_epi16 = 	_mm_shuffle_epi32(b_epi16, _MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-					g1_epi16 = 	_mm_unpacklo_epi32(row1a_epi16, row1b_epi16);
-					//r0r1 r4r5 r2r3 r6r7  _mm_unpacklo_epi32
-					g1_epi16 = 	_mm_shuffle_epi32(g1_epi16, _MM_SHUFFLE(3,1,2,0));
-					//r0r1 r2r3 r4r5 r6r7  _mm_shuffle_epi32
-
-
-
-
-					// Read the first group of 16 8-bit packed pixels
-					row_epi16 = _mm_load_si128(line2ptr_epi16++);
-					row2a_epi16 = _mm_unpacklo_epi8(row_epi16,zero_epi16);
-
-					//row2a_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  g b g b g b g b
-					row2a_epi16 = _mm_shufflehi_epi16(row2a_epi16,_MM_SHUFFLE(2,0,3,1));
-					row2a_epi16 = _mm_shufflelo_epi16(row2a_epi16,_MM_SHUFFLE(2,0,3,1));
-					row2a_epi16 = _mm_shuffle_epi32(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//b0b1 b2b3 g0g1 g2g3  _mm_shuffle_epi32
-
-					row2b_epi16 = _mm_unpackhi_epi8(row_epi16,zero_epi16);
-					//row2b_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  g b g b g b g b
-					row2b_epi16 = _mm_shufflehi_epi16(row2b_epi16,_MM_SHUFFLE(2,0,3,1));
-					row2b_epi16 = _mm_shufflelo_epi16(row2b_epi16,_MM_SHUFFLE(2,0,3,1));
-					row2b_epi16 = _mm_shuffle_epi32(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//b4b5 b6b7 g4g5 g6g7  _mm_shuffle_epi32
-
-
-					g2_epi16 = 	_mm_unpackhi_epi32(row2a_epi16, row2b_epi16);
-					//b0b1 b4b5 b2b3 b6b7  _mm_unpackhi_epi32
-					g2_epi16 = 	_mm_shuffle_epi32(g2_epi16, _MM_SHUFFLE(3,1,2,0));
-					//b0b1 b2b3 b4b5 b6b7  _mm_shuffle_epi32
-
-
-					r_epi16 = 	_mm_unpacklo_epi32(row2a_epi16, row2b_epi16);
-					//g0g1 g4g5 g2g3 g6g7  _mm_unpacklo_epi32
-					r_epi16 = 	_mm_shuffle_epi32(r_epi16, _MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-
-					//*g_row_ptr++ = (g<<1)+1;
-					g_epi16 = _mm_adds_epi16(g1_epi16,g2_epi16);
-					temp_epi16 = _mm_slli_epi16(g_epi16, 1);
-					temp_epi16 = _mm_adds_epi16(temp_epi16,one_epi16);
-					_mm_store_si128(gptr_epi16++, temp_epi16);
-
-					//*rg_row_ptr++ = (r<<1)-g+512;
-					rg_epi16 = _mm_slli_epi16(r_epi16, 1);
-					rg_epi16 = _mm_subs_epi16(rg_epi16, g_epi16);
-					rg_epi16 = _mm_adds_epi16(rg_epi16,rounding_epi16);
-					_mm_store_si128(rgptr_epi16++, rg_epi16);
-
-					//*bg_row_ptr++ = (b<<1)-g+512;
-					bg_epi16 = _mm_slli_epi16(b_epi16, 1);
-					bg_epi16 = _mm_subs_epi16(bg_epi16, g_epi16);
-					bg_epi16 = _mm_adds_epi16(bg_epi16,rounding_epi16);
-					_mm_store_si128(bgptr_epi16++, bg_epi16);
-
-					//*gdiff_row_ptr++ = (g1-g2+256)<<1;
-					gdiff_epi16 = _mm_subs_epi16(g1_epi16, g2_epi16);
-					gdiff_epi16 = _mm_adds_epi16(gdiff_epi16,rounding256_epi16);
-					gdiff_epi16 = _mm_slli_epi16(gdiff_epi16, 1);
-					_mm_store_si128(gdiffptr_epi16++, gdiff_epi16);
-
-
-				/*	b = *line1++;
-					g1 = *line1++;
-					g2 = *line2++;
-					r = *line2++;
-
-					// 10 bit
-					g = (g1+g2);
-					*g_row_ptr++ = (g<<1)+1;
-					*rg_row_ptr++ = (r<<1)-g+512;
-					*bg_row_ptr++ = (b<<1)-g+512;
-					*gdiff_row_ptr++ = (g1-g2+256)<<1;
-					*/
-				}
+				b  = line1[2 * x];     g1 = line1[2 * x + 1];
+				g2 = line2[2 * x];     r  = line2[2 * x + 1];
 				break;
-
 			case BAYER_FORMAT_GRN_BLU:
-				for(x=0; x<width; x+=8)
-				{
-					// Read the first group of 16 8-bit packed pixels
-					row_epi16 = _mm_load_si128(line1ptr_epi16++);
-					row1a_epi16 = _mm_unpacklo_epi8(row_epi16,zero_epi16);
-
-					// Read the first group of 8 16-bit packed 12-bit pixels
-					//row1a_epi16 = _mm_load_si128(line1ptr_epi16++);
-					//g1 and r  g0 r0 g1 r1 g2 r2 g3 r3
-					row1a_epi16 = _mm_shufflehi_epi16(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g0 g1 r0 r1 g2 r2 g3 r3  _mm_shufflehi_epi16
-					row1a_epi16 = _mm_shufflelo_epi16(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g0 g1 r0 r1 g2 g3 r2 r3  _mm_shufflelo_epi16
-					row1a_epi16 = _mm_shuffle_epi32(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 r0r1 r2r3  _mm_shuffle_epi32
-
-					row1b_epi16 = _mm_unpackhi_epi8(row_epi16,zero_epi16);
-					//row1b_epi16 = _mm_load_si128(line1ptr_epi16++);
-					//g1 and r  g4 r4 g5 r5 g6 r6 g7 r7
-					row1b_epi16 = _mm_shufflehi_epi16(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g4 g5 r4 r5 g6 r6 g7 r7  _mm_shufflehi_epi16
-					row1b_epi16 = _mm_shufflelo_epi16(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g4 g5 r4 r5 g6 g7 r6 r7  _mm_shufflelo_epi16
-					row1b_epi16 = _mm_shuffle_epi32(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//g4g5 g6g7 r4r5 r6r7  _mm_shuffle_epi32
-
-
-					b_epi16 = 	_mm_unpackhi_epi32(row1a_epi16, row1b_epi16);
-					//g0g1 g4g5 g2g3 g6g7  _mm_unpackhi_epi32
-					b_epi16 = 	_mm_shuffle_epi32(b_epi16, _MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-					g1_epi16 = 	_mm_unpacklo_epi32(row1a_epi16, row1b_epi16);
-					//r0r1 r4r5 r2r3 r6r7  _mm_unpacklo_epi32
-					g1_epi16 = 	_mm_shuffle_epi32(g1_epi16, _MM_SHUFFLE(3,1,2,0));
-					//r0r1 r2r3 r4r5 r6r7  _mm_shuffle_epi32
-
-
-
-
-					// Read the first group of 16 8-bit packed pixels
-					row_epi16 = _mm_load_si128(line2ptr_epi16++);
-					row2a_epi16 = _mm_unpacklo_epi8(row_epi16,zero_epi16);
-
-					//row2a_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  b g b g b g b g
-					row2a_epi16 = _mm_shufflehi_epi16(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-					row2a_epi16 = _mm_shufflelo_epi16(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-					row2a_epi16 = _mm_shuffle_epi32(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-					//b0b1 b2b3 g0g1 g2g3  _mm_shuffle_epi32
-
-					row2b_epi16 = _mm_unpackhi_epi8(row_epi16,zero_epi16);
-					//row2b_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  b g b g b g b g
-					row2b_epi16 = _mm_shufflehi_epi16(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-					row2b_epi16 = _mm_shufflelo_epi16(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-					row2b_epi16 = _mm_shuffle_epi32(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-					//b4b5 b6b7 g4g5 g6g7  _mm_shuffle_epi32
-
-
-					g2_epi16 = 	_mm_unpackhi_epi32(row2a_epi16, row2b_epi16);
-					//b0b1 b4b5 b2b3 b6b7  _mm_unpackhi_epi32
-					g2_epi16 = 	_mm_shuffle_epi32(g2_epi16, _MM_SHUFFLE(3,1,2,0));
-					//b0b1 b2b3 b4b5 b6b7  _mm_shuffle_epi32
-
-
-					r_epi16 = 	_mm_unpacklo_epi32(row2a_epi16, row2b_epi16);
-					//g0g1 g4g5 g2g3 g6g7  _mm_unpacklo_epi32
-					r_epi16 = 	_mm_shuffle_epi32(r_epi16, _MM_SHUFFLE(3,1,2,0));
-					//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-
-					//*g_row_ptr++ = (g<<1)+1;
-					g_epi16 = _mm_adds_epi16(g1_epi16,g2_epi16);
-					temp_epi16 = _mm_slli_epi16(g_epi16, 1);
-					temp_epi16 = _mm_adds_epi16(temp_epi16,one_epi16);
-					_mm_store_si128(gptr_epi16++, temp_epi16);
-
-					//*rg_row_ptr++ = (r<<1)-g+512;
-					rg_epi16 = _mm_slli_epi16(r_epi16, 1);
-					rg_epi16 = _mm_subs_epi16(rg_epi16, g_epi16);
-					rg_epi16 = _mm_adds_epi16(rg_epi16,rounding_epi16);
-					_mm_store_si128(rgptr_epi16++, rg_epi16);
-
-					//*bg_row_ptr++ = (b<<1)-g+512;
-					bg_epi16 = _mm_slli_epi16(b_epi16, 1);
-					bg_epi16 = _mm_subs_epi16(bg_epi16, g_epi16);
-					bg_epi16 = _mm_adds_epi16(bg_epi16,rounding_epi16);
-					_mm_store_si128(bgptr_epi16++, bg_epi16);
-
-					//*gdiff_row_ptr++ = (g1-g2+256)<<1;
-					gdiff_epi16 = _mm_subs_epi16(g1_epi16, g2_epi16);
-					gdiff_epi16 = _mm_adds_epi16(gdiff_epi16,rounding256_epi16);
-					gdiff_epi16 = _mm_slli_epi16(gdiff_epi16, 1);
-					_mm_store_si128(gdiffptr_epi16++, gdiff_epi16);
-
-
-				/*	g1 = *line1++;
-					b = *line1++;
-					r = *line2++;
-					g2 = *line2++;
-
-					// 10 bit
-					g = (g1+g2);
-					*g_row_ptr++ = (g<<1)+1;
-					*rg_row_ptr++ = (r<<1)-g+512;
-					*bg_row_ptr++ = (b<<1)-g+512;
-					*gdiff_row_ptr++ = (g1-g2+256)<<1;
-					*/
-				}
+				g1 = line1[2 * x];     b  = line1[2 * x + 1];
+				r  = line2[2 * x];     g2 = line2[2 * x + 1];
 				break;
-
+			}
+			g = g1 + g2;
+			g_row_ptr[x]     = (PIXEL)((g << 1) + 1);
+			rg_row_ptr[x]    = (PIXEL)((r << 1) - g + 512);
+			bg_row_ptr[x]    = (PIXEL)((b << 1) - g + 512);
+			gdiff_row_ptr[x] = (PIXEL)((g1 - g2 + 256) << 1);
 		}
 
 		// Advance to the next rows in the input and output images
@@ -2201,6 +1636,11 @@ void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *fr
 	}
 }
 
+void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+{
+	g_cfhd_simd.convert_byr1_to_frame16s(bayer_format, data, pitch, frame, buffer);
+}
+
 
 #include <math.h>
 
@@ -2210,7 +1650,7 @@ void ConvertBYR1ToFrame16s(int bayer_format, uint8_t *data, int pitch, FRAME *fr
 #define BYR2_SWAP_R_B	0
 
 // Convert the packed 16-bit BAYER RGB to planes of 16-bit RGBA
-void ConvertBYR2ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+void ConvertBYR2ToFrame16s_scalar(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
 {
 	IMAGE *g_image;
 	IMAGE *rg_diff_image;
@@ -2375,151 +1815,17 @@ void ConvertBYR2ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 		PIXEL *line1 = &byr2_row_ptr[row * pitch/2];
 		PIXEL *line2 = line1 + (pitch>>2);
 
-		__m128i *line1ptr_epi16 = (__m128i *)line1;
-		__m128i *line2ptr_epi16 = (__m128i *)line2;
-		__m128i *gptr_epi16 = (__m128i *)g_row_ptr;
-		__m128i *gdiffptr_epi16 = (__m128i *)gdiff_row_ptr;
-		__m128i *rgptr_epi16 = (__m128i *)rg_row_ptr;
-		__m128i *bgptr_epi16 = (__m128i *)bg_row_ptr;
-
-		__m128i row1a_epi16;
-		__m128i row2a_epi16;
-		__m128i row1b_epi16;
-		__m128i row2b_epi16;
-
-		__m128i g1_epi16;
-		__m128i g2_epi16;
-		__m128i r_epi16;
-		__m128i b_epi16;
-
-		__m128i g_epi16;
-		__m128i gdiff_epi16;
-		__m128i rg_epi16;
-		__m128i bg_epi16;
-
-		const __m128i rounding_epi16 = _mm_set1_epi16(512);
-
-
-		for(x=0; x<width; x+=8)
+		for (x = 0; x < width; x++)
 		{
-			// Read the first group of 8 16-bit packed 12-bit pixels
-			row1a_epi16 = _mm_load_si128(line1ptr_epi16++);
-			//g1 and r  g0 r0 g1 r1 g2 r2 g3 r3
-			row1a_epi16 = _mm_shufflehi_epi16(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-			//g0 g1 r0 r1 g2 r2 g3 r3  _mm_shufflehi_epi16
-			row1a_epi16 = _mm_shufflelo_epi16(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-			//g0 g1 r0 r1 g2 g3 r2 r3  _mm_shufflelo_epi16
-			row1a_epi16 = _mm_shuffle_epi32(row1a_epi16,_MM_SHUFFLE(3,1,2,0));
-			//g0g1 g2g3 r0r1 r2r3  _mm_shuffle_epi32
-
-			row1b_epi16 = _mm_load_si128(line1ptr_epi16++);
-			//g1 and r  g4 r4 g5 r5 g6 r6 g7 r7
-			row1b_epi16 = _mm_shufflehi_epi16(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-			//g4 g5 r4 r5 g6 r6 g7 r7  _mm_shufflehi_epi16
-			row1b_epi16 = _mm_shufflelo_epi16(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-			//g4 g5 r4 r5 g6 g7 r6 r7  _mm_shufflelo_epi16
-			row1b_epi16 = _mm_shuffle_epi32(row1b_epi16,_MM_SHUFFLE(3,1,2,0));
-			//g4g5 g6g7 r4r5 r6r7  _mm_shuffle_epi32
-
-#if	BYR2_HORIZONTAL_BAYER_SHIFT
-			g1_epi16 = 	_mm_unpackhi_epi32(row1a_epi16, row1b_epi16);
-			//g0g1 g4g5 g2g3 g6g7  _mm_unpackhi_epi32
-			g1_epi16 = 	_mm_shuffle_epi32(g1_epi16, _MM_SHUFFLE(3,1,2,0));
-			//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-			r_epi16 = 	_mm_unpacklo_epi32(row1a_epi16, row1b_epi16);
-			//r0r1 r4r5 r2r3 r6r7  _mm_unpacklo_epi32
-			r_epi16 = 	_mm_shuffle_epi32(r_epi16, _MM_SHUFFLE(3,1,2,0));
-			//r0r1 r2r3 r4r5 r6r7  _mm_shuffle_epi32
-#else
-			r_epi16 = 	_mm_unpackhi_epi32(row1a_epi16, row1b_epi16);
-			//g0g1 g4g5 g2g3 g6g7  _mm_unpackhi_epi32
-			r_epi16 = 	_mm_shuffle_epi32(r_epi16, _MM_SHUFFLE(3,1,2,0));
-			//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-
-			g1_epi16 = 	_mm_unpacklo_epi32(row1a_epi16, row1b_epi16);
-			//r0r1 r4r5 r2r3 r6r7  _mm_unpacklo_epi32
-			g1_epi16 = 	_mm_shuffle_epi32(g1_epi16, _MM_SHUFFLE(3,1,2,0));
-			//r0r1 r2r3 r4r5 r6r7  _mm_shuffle_epi32
-#endif
-
-
-
-			// Read the first group of 8 16-bit packed 12-bit pixels
-			row2a_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  b g b g b g b g
-			row2a_epi16 = _mm_shufflehi_epi16(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-			row2a_epi16 = _mm_shufflelo_epi16(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-			row2a_epi16 = _mm_shuffle_epi32(row2a_epi16,_MM_SHUFFLE(3,1,2,0));
-			//b0b1 b2b3 g0g1 g2g3  _mm_shuffle_epi32
-
-			row2b_epi16 = _mm_load_si128(line2ptr_epi16++);  //b and g2  b g b g b g b g
-			row2b_epi16 = _mm_shufflehi_epi16(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-			row2b_epi16 = _mm_shufflelo_epi16(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-			row2b_epi16 = _mm_shuffle_epi32(row2b_epi16,_MM_SHUFFLE(3,1,2,0));
-			//b4b5 b6b7 g4g5 g6g7  _mm_shuffle_epi32
-
-
-#if	BYR2_HORIZONTAL_BAYER_SHIFT
-			b_epi16 = 	_mm_unpackhi_epi32(row2a_epi16, row2b_epi16);
-			//b0b1 b4b5 b2b3 b6b7  _mm_unpackhi_epi32
-			b_epi16 = 	_mm_shuffle_epi32(b_epi16, _MM_SHUFFLE(3,1,2,0));
-			//b0b1 b2b3 b4b5 b6b7  _mm_shuffle_epi32
-
-			g2_epi16 = 	_mm_unpacklo_epi32(row2a_epi16, row2b_epi16);
-			//g0g1 g4g5 g2g3 g6g7  _mm_unpacklo_epi32
-			g2_epi16 = 	_mm_shuffle_epi32(g2_epi16, _MM_SHUFFLE(3,1,2,0));
-			//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-#else
-			g2_epi16 = 	_mm_unpackhi_epi32(row2a_epi16, row2b_epi16);
-			//b0b1 b4b5 b2b3 b6b7  _mm_unpackhi_epi32
-			g2_epi16 = 	_mm_shuffle_epi32(g2_epi16, _MM_SHUFFLE(3,1,2,0));
-			//b0b1 b2b3 b4b5 b6b7  _mm_shuffle_epi32
-
-			b_epi16 = 	_mm_unpacklo_epi32(row2a_epi16, row2b_epi16);
-			//g0g1 g4g5 g2g3 g6g7  _mm_unpacklo_epi32
-			b_epi16 = 	_mm_shuffle_epi32(b_epi16, _MM_SHUFFLE(3,1,2,0));
-			//g0g1 g2g3 g4g5 g6g7  _mm_shuffle_epi32
-#endif
-
-			g1_epi16 = _mm_srai_epi16(g1_epi16, 2);
-			g2_epi16 = _mm_srai_epi16(g2_epi16, 2);
-			r_epi16 = _mm_srai_epi16(r_epi16, 2);
-			b_epi16 = _mm_srai_epi16(b_epi16, 2);
-
-			g_epi16 = _mm_adds_epi16(g1_epi16,g2_epi16);
-			g_epi16 = _mm_srai_epi16(g_epi16, 1);
-			_mm_store_si128(gptr_epi16++, g_epi16);
-
-			rg_epi16 = _mm_subs_epi16(r_epi16, g_epi16);
-			rg_epi16 = _mm_srai_epi16(rg_epi16, 1);
-			rg_epi16 = _mm_adds_epi16(rg_epi16,rounding_epi16);
-			_mm_store_si128(rgptr_epi16++, rg_epi16);
-
-			bg_epi16 = _mm_subs_epi16(b_epi16, g_epi16);
-			bg_epi16 = _mm_srai_epi16(bg_epi16, 1);
-			bg_epi16 = _mm_adds_epi16(bg_epi16,rounding_epi16);
-			_mm_store_si128(bgptr_epi16++, bg_epi16);
-
-			gdiff_epi16 = _mm_subs_epi16(g1_epi16, g2_epi16);
-			gdiff_epi16 = _mm_adds_epi16(gdiff_epi16,rounding_epi16);
-			gdiff_epi16 = _mm_adds_epi16(gdiff_epi16,rounding_epi16);
-			gdiff_epi16 = _mm_srai_epi16(gdiff_epi16, 1);
-			_mm_store_si128(gdiffptr_epi16++, gdiff_epi16);
-
-
-
-		/*	g1 = *line1++ >> 2;
-			r = *line1++ >> 2;
-			b = *line2++ >> 2;
-			g2 = *line2++ >> 2;
-
-			// 10 bit
-			g = (g1+g2)>>1;
-			*g_row_ptr++ = g;
-			*rg_row_ptr++ = ((r-g)>>1)+512;
-			*bg_row_ptr++ = ((b-g)>>1)+512;
-			*gdiff_row_ptr++ = (g1-g2+1024)>>1;
-			*/
+			int g1 = (uint16_t)line1[2 * x + 1] >> 2;
+			int r  = (uint16_t)line1[2 * x + 0] >> 2;
+			int g2 = (uint16_t)line2[2 * x + 0] >> 2;
+			int b  = (uint16_t)line2[2 * x + 1] >> 2;
+			int g  = (g1 + g2) >> 1;
+			g_row_ptr[x]     = (PIXEL)g;
+			rg_row_ptr[x]    = (PIXEL)(((r - g) >> 1) + 512);
+			bg_row_ptr[x]    = (PIXEL)(((b - g) >> 1) + 512);
+			gdiff_row_ptr[x] = (PIXEL)((g1 - g2 + 1024) >> 1);
 		}
 
 		// Advance to the next rows in the input and output images
@@ -2544,6 +1850,11 @@ void ConvertBYR2ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 		// Set the pixel type
 		image->pixel_type[0] = PIXEL_TYPE_16S;
 	}
+}
+
+void ConvertBYR2ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+{
+	g_cfhd_simd.convert_byr2_to_frame16s(data, pitch, frame, buffer);
 }
 
 
@@ -2591,106 +1902,13 @@ int ConvertPackedToRawBayer16(int width, int height, uint32_t *uncompressed_chun
 		outN += srcwidth * 4;
 
 		{
-			__m128i g1_epi16;
-			__m128i g2_epi16;
-			__m128i g3_epi16;
-			__m128i g4_epi16;
-			__m128i B1_epi16;
-			__m128i N1_epi16;
-			__m128i B2_epi16;
-			__m128i N2_epi16;
-			__m128i B3_epi16;
-			__m128i N3_epi16;
-			__m128i B4_epi16;
-			__m128i N4_epi16;
-			__m128i zero = _mm_set1_epi16(0);
-			__m128i MaskUp = _mm_set1_epi16(0xf0f0);
-			__m128i MaskDn = _mm_set1_epi16(0x0f0f);
-
-			__m128i *tmp_epi16 = (__m128i *)tptr;
-			__m128i *outB_epi16 = (__m128i *)outB;
-			__m128i *outN_epi16 = (__m128i *)outN;
-
-			for(x=0; x<srcwidth*4; x+=32)
+			for (x = 0; x < srcwidth * 4; x++)
 			{
-				B1_epi16 = _mm_loadu_si128(outB_epi16++);
-				B2_epi16 = _mm_loadu_si128(outB_epi16++);
-				N1_epi16 = _mm_loadu_si128(outN_epi16++);
-
-				N2_epi16 = _mm_and_si128(N1_epi16, MaskDn);
-				N1_epi16 = _mm_and_si128(N1_epi16, MaskUp);
-				N1_epi16 = _mm_srli_epi16(N1_epi16, 4);
-
-				N3_epi16 = _mm_unpacklo_epi8(N2_epi16, N1_epi16);
-				N4_epi16 = _mm_unpackhi_epi8(N2_epi16, N1_epi16);
-
-				g4_epi16 = _mm_unpackhi_epi8 (N4_epi16, zero);
-				g3_epi16 = _mm_unpacklo_epi8 (N4_epi16, zero);
-				g2_epi16 = _mm_unpackhi_epi8 (N3_epi16, zero);
-				g1_epi16 = _mm_unpacklo_epi8 (N3_epi16, zero);
-
-				B4_epi16 = _mm_unpackhi_epi8 (B2_epi16, zero);
-				B3_epi16 = _mm_unpacklo_epi8 (B2_epi16, zero);
-				B2_epi16 = _mm_unpackhi_epi8 (B1_epi16, zero);
-				B1_epi16 = _mm_unpacklo_epi8 (B1_epi16, zero);
-
-				B4_epi16 = _mm_slli_epi16(B4_epi16, 4);
-				B3_epi16 = _mm_slli_epi16(B3_epi16, 4);
-				B2_epi16 = _mm_slli_epi16(B2_epi16, 4);
-				B1_epi16 = _mm_slli_epi16(B1_epi16, 4);
-
-				g1_epi16 = _mm_or_si128(g1_epi16, B1_epi16);
-				g2_epi16 = _mm_or_si128(g2_epi16, B2_epi16);
-				g3_epi16 = _mm_or_si128(g3_epi16, B3_epi16);
-				g4_epi16 = _mm_or_si128(g4_epi16, B4_epi16);
-
-				_mm_store_si128(tmp_epi16++, g1_epi16);
-				_mm_store_si128(tmp_epi16++, g2_epi16);
-				_mm_store_si128(tmp_epi16++, g3_epi16);
-				_mm_store_si128(tmp_epi16++, g4_epi16);
+				tptr[x] = (PIXEL16U)(((uint16_t)outB[x] << 4) | ((outN[x >> 1] >> ((x & 1) << 2)) & 0x0f));
 			}
-
-			if(linestep == 1)
+			if (width == srcwidth)
 			{
-				__m128i *rp_epi16 = (__m128i *)tptr;
-				__m128i *g1p_epi16 = (__m128i *)&tptr[width];
-				__m128i *g2p_epi16 = (__m128i *)&tptr[width*2];
-				__m128i *bp_epi16 = (__m128i *)&tptr[width*3];
-				__m128i *dgg_epi16 = (__m128i *)dptr;
-				__m128i *drg_epi16 = (__m128i *)&dptr[width];
-				__m128i *dbg_epi16 = (__m128i *)&dptr[width*2];
-				__m128i *ddg_epi16 = (__m128i *)&dptr[width*3];
-				__m128i mid11bit = _mm_set1_epi16(1<<(13-1));
-
-				for(x=0; x<srcwidth; x+=8)
-				{
-					__m128i r_epi16 = _mm_load_si128(rp_epi16++);
-					__m128i g1_epi16 = _mm_load_si128(g1p_epi16++);
-					__m128i g2_epi16 = _mm_load_si128(g2p_epi16++);
-					__m128i b_epi16 = _mm_load_si128(bp_epi16++);
-
-					__m128i gg = _mm_adds_epu16(g1_epi16, g2_epi16); //13-bit
-					__m128i rg = _mm_adds_epu16(r_epi16, r_epi16); //13-bit
-					__m128i bg = _mm_adds_epu16(b_epi16, b_epi16); //13-bit
-					__m128i dg = _mm_subs_epi16(g1_epi16, g2_epi16); //signed 12-bit
-
-					rg = _mm_subs_epi16(rg, gg); //13-bit
-					bg = _mm_subs_epi16(bg, gg); //13-bit
-					rg = _mm_srai_epi16(rg, 1); //12-bit signed
-					bg = _mm_srai_epi16(bg, 1); //12-bit signed
-					rg = _mm_adds_epi16(rg, mid11bit); //13-bit unsigned
-					bg = _mm_adds_epi16(bg, mid11bit); //13-bit unsigned
-					dg = _mm_adds_epi16(dg, mid11bit); //13-bit unsigned
-					gg = _mm_slli_epi16(gg, 3); //16-bit unsigned
-					rg = _mm_slli_epi16(rg, 3); //16-bit unsigned
-					bg = _mm_slli_epi16(bg, 3); //16-bit unsigned
-					dg = _mm_slli_epi16(dg, 3); //16-bit unsigned
-
-					_mm_store_si128(dgg_epi16++, gg);
-					_mm_store_si128(drg_epi16++, rg);
-					_mm_store_si128(dbg_epi16++, bg);
-					_mm_store_si128(ddg_epi16++, dg);
-				}
+				x = 0;
 
 				for(; x<srcwidth; x++)
 				{
@@ -2726,7 +1944,7 @@ int ConvertPackedToRawBayer16(int width, int height, uint32_t *uncompressed_chun
 
 
 
-int ConvertPackedToBYR2(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch, unsigned short *curve)
+int ConvertPackedToBYR2_scalar(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch, unsigned short *curve)
 {
 	int row, x;	
 
@@ -2751,238 +1969,26 @@ int ConvertPackedToBYR2(int width, int height, uint32_t *uncompressed_chunk, uin
 		outN += width * 4;
 
 		{
-			__m128i gA1_epi16;
-			__m128i gA2_epi16;
-			__m128i gA3_epi16;
-			__m128i gA4_epi16;
-
-			__m128i gB1_epi16;
-			__m128i gB2_epi16;
-			__m128i gB3_epi16;
-			__m128i gB4_epi16;
-
-			__m128i r1_epi16;
-			__m128i r2_epi16;
-			__m128i r3_epi16;
-			__m128i r4_epi16;
-
-			__m128i b1_epi16;
-			__m128i b2_epi16;
-			__m128i b3_epi16;
-			__m128i b4_epi16;
-
-			__m128i B1_epi16;
-			__m128i N1_epi16;
-			__m128i B2_epi16;
-			__m128i N2_epi16;
-			__m128i B3_epi16;
-			__m128i N3_epi16;
-			__m128i B4_epi16;
-			__m128i N4_epi16;
-			__m128i zero = _mm_set1_epi16(0);
-			__m128i MaskUp = _mm_set1_epi16(0xf0f0);
-			__m128i MaskDn = _mm_set1_epi16(0x0f0f);
-
-			__m128i *dstRG_epi16 = (__m128i *)dptrRG;
-			__m128i *dstGB_epi16 = (__m128i *)dptrGB;
-			__m128i *outBr_epi16 = (__m128i *)outB;
-			__m128i *outNr_epi16 = (__m128i *)outN;
-			__m128i *outBgA_epi16;
-			__m128i *outNgA_epi16;
-			__m128i *outBgB_epi16;
-			__m128i *outNgB_epi16;
-			__m128i *outBb_epi16;
-			__m128i *outNb_epi16;
-
-			outB += width;
-			outN += width>>1;
-			outBgA_epi16 = (__m128i *)outB;
-			outNgA_epi16 = (__m128i *)outN;
-
-			outB += width;
-			outN += width>>1;
-			outBgB_epi16 = (__m128i *)outB;
-			outNgB_epi16 = (__m128i *)outN;
-
-			outB += width;
-			outN += width>>1;
-			outBb_epi16 = (__m128i *)outB;
-			outNb_epi16 = (__m128i *)outN;
-
-
-			for(x=0; x<width; x+=32)
 			{
-				B1_epi16 = _mm_loadu_si128(outBr_epi16++);
-				B2_epi16 = _mm_loadu_si128(outBr_epi16++);
-				N1_epi16 = _mm_loadu_si128(outNr_epi16++);
-
-				N2_epi16 = _mm_and_si128(N1_epi16, MaskDn);
-				N1_epi16 = _mm_and_si128(N1_epi16, MaskUp);
-				N1_epi16 = _mm_srli_epi16(N1_epi16, 4);
-
-				N3_epi16 = _mm_unpacklo_epi8(N2_epi16, N1_epi16);
-				N4_epi16 = _mm_unpackhi_epi8(N2_epi16, N1_epi16);
-
-				r4_epi16 = _mm_unpackhi_epi8 (N4_epi16, zero);
-				r3_epi16 = _mm_unpacklo_epi8 (N4_epi16, zero);
-				r2_epi16 = _mm_unpackhi_epi8 (N3_epi16, zero);
-				r1_epi16 = _mm_unpacklo_epi8 (N3_epi16, zero);
-
-				B4_epi16 = _mm_unpackhi_epi8 (B2_epi16, zero);
-				B3_epi16 = _mm_unpacklo_epi8 (B2_epi16, zero);
-				B2_epi16 = _mm_unpackhi_epi8 (B1_epi16, zero);
-				B1_epi16 = _mm_unpacklo_epi8 (B1_epi16, zero);
-
-				B4_epi16 = _mm_slli_epi16(B4_epi16, 4);
-				B3_epi16 = _mm_slli_epi16(B3_epi16, 4);
-				B2_epi16 = _mm_slli_epi16(B2_epi16, 4);
-				B1_epi16 = _mm_slli_epi16(B1_epi16, 4);
-
-				r1_epi16 = _mm_or_si128(r1_epi16, B1_epi16);
-				r2_epi16 = _mm_or_si128(r2_epi16, B2_epi16);
-				r3_epi16 = _mm_or_si128(r3_epi16, B3_epi16);
-				r4_epi16 = _mm_or_si128(r4_epi16, B4_epi16);
-
-				r1_epi16 = _mm_slli_epi16(r1_epi16, 4);
-				r2_epi16 = _mm_slli_epi16(r2_epi16, 4);
-				r3_epi16 = _mm_slli_epi16(r3_epi16, 4);
-				r4_epi16 = _mm_slli_epi16(r4_epi16, 4);
-
-
-
-
-				B1_epi16 = _mm_loadu_si128(outBgA_epi16++);
-				B2_epi16 = _mm_loadu_si128(outBgA_epi16++);
-				N1_epi16 = _mm_loadu_si128(outNgA_epi16++);
-
-				N2_epi16 = _mm_and_si128(N1_epi16, MaskDn);
-				N1_epi16 = _mm_and_si128(N1_epi16, MaskUp);
-				N1_epi16 = _mm_srli_epi16(N1_epi16, 4);
-
-				N3_epi16 = _mm_unpacklo_epi8(N2_epi16, N1_epi16);
-				N4_epi16 = _mm_unpackhi_epi8(N2_epi16, N1_epi16);
-
-				gA4_epi16 = _mm_unpackhi_epi8 (N4_epi16, zero);
-				gA3_epi16 = _mm_unpacklo_epi8 (N4_epi16, zero);
-				gA2_epi16 = _mm_unpackhi_epi8 (N3_epi16, zero);
-				gA1_epi16 = _mm_unpacklo_epi8 (N3_epi16, zero);
-
-				B4_epi16 = _mm_unpackhi_epi8 (B2_epi16, zero);
-				B3_epi16 = _mm_unpacklo_epi8 (B2_epi16, zero);
-				B2_epi16 = _mm_unpackhi_epi8 (B1_epi16, zero);
-				B1_epi16 = _mm_unpacklo_epi8 (B1_epi16, zero);
-
-				B4_epi16 = _mm_slli_epi16(B4_epi16, 4);
-				B3_epi16 = _mm_slli_epi16(B3_epi16, 4);
-				B2_epi16 = _mm_slli_epi16(B2_epi16, 4);
-				B1_epi16 = _mm_slli_epi16(B1_epi16, 4);
-
-				gA1_epi16 = _mm_or_si128(gA1_epi16, B1_epi16);
-				gA2_epi16 = _mm_or_si128(gA2_epi16, B2_epi16);
-				gA3_epi16 = _mm_or_si128(gA3_epi16, B3_epi16);
-				gA4_epi16 = _mm_or_si128(gA4_epi16, B4_epi16);
-
-				gA1_epi16 = _mm_slli_epi16(gA1_epi16, 4);
-				gA2_epi16 = _mm_slli_epi16(gA2_epi16, 4);
-				gA3_epi16 = _mm_slli_epi16(gA3_epi16, 4);
-				gA4_epi16 = _mm_slli_epi16(gA4_epi16, 4);
-
-
-				_mm_store_si128(dstRG_epi16++, _mm_unpacklo_epi16(r1_epi16, gA1_epi16));
-				_mm_store_si128(dstRG_epi16++, _mm_unpackhi_epi16(r1_epi16, gA1_epi16));
-				_mm_store_si128(dstRG_epi16++, _mm_unpacklo_epi16(r2_epi16, gA2_epi16));
-				_mm_store_si128(dstRG_epi16++, _mm_unpackhi_epi16(r2_epi16, gA2_epi16));
-				_mm_store_si128(dstRG_epi16++, _mm_unpacklo_epi16(r3_epi16, gA3_epi16));
-				_mm_store_si128(dstRG_epi16++, _mm_unpackhi_epi16(r3_epi16, gA3_epi16));
-				_mm_store_si128(dstRG_epi16++, _mm_unpacklo_epi16(r4_epi16, gA4_epi16));
-				_mm_store_si128(dstRG_epi16++, _mm_unpackhi_epi16(r4_epi16, gA4_epi16));
-
-
-				B1_epi16 = _mm_loadu_si128(outBgB_epi16++);
-				B2_epi16 = _mm_loadu_si128(outBgB_epi16++);
-				N1_epi16 = _mm_loadu_si128(outNgB_epi16++);
-
-				N2_epi16 = _mm_and_si128(N1_epi16, MaskDn);
-				N1_epi16 = _mm_and_si128(N1_epi16, MaskUp);
-				N1_epi16 = _mm_srli_epi16(N1_epi16, 4);
-
-				N3_epi16 = _mm_unpacklo_epi8(N2_epi16, N1_epi16);
-				N4_epi16 = _mm_unpackhi_epi8(N2_epi16, N1_epi16);
-
-				gB4_epi16 = _mm_unpackhi_epi8 (N4_epi16, zero);
-				gB3_epi16 = _mm_unpacklo_epi8 (N4_epi16, zero);
-				gB2_epi16 = _mm_unpackhi_epi8 (N3_epi16, zero);
-				gB1_epi16 = _mm_unpacklo_epi8 (N3_epi16, zero);
-
-				B4_epi16 = _mm_unpackhi_epi8 (B2_epi16, zero);
-				B3_epi16 = _mm_unpacklo_epi8 (B2_epi16, zero);
-				B2_epi16 = _mm_unpackhi_epi8 (B1_epi16, zero);
-				B1_epi16 = _mm_unpacklo_epi8 (B1_epi16, zero);
-
-				B4_epi16 = _mm_slli_epi16(B4_epi16, 4);
-				B3_epi16 = _mm_slli_epi16(B3_epi16, 4);
-				B2_epi16 = _mm_slli_epi16(B2_epi16, 4);
-				B1_epi16 = _mm_slli_epi16(B1_epi16, 4);
-
-				gB1_epi16 = _mm_or_si128(gB1_epi16, B1_epi16);
-				gB2_epi16 = _mm_or_si128(gB2_epi16, B2_epi16);
-				gB3_epi16 = _mm_or_si128(gB3_epi16, B3_epi16);
-				gB4_epi16 = _mm_or_si128(gB4_epi16, B4_epi16);
-
-				gB1_epi16 = _mm_slli_epi16(gB1_epi16, 4);
-				gB2_epi16 = _mm_slli_epi16(gB2_epi16, 4);
-				gB3_epi16 = _mm_slli_epi16(gB3_epi16, 4);
-				gB4_epi16 = _mm_slli_epi16(gB4_epi16, 4);
-
-
-
-
-				B1_epi16 = _mm_loadu_si128(outBb_epi16++);
-				B2_epi16 = _mm_loadu_si128(outBb_epi16++);
-				N1_epi16 = _mm_loadu_si128(outNb_epi16++);
-
-				N2_epi16 = _mm_and_si128(N1_epi16, MaskDn);
-				N1_epi16 = _mm_and_si128(N1_epi16, MaskUp);
-				N1_epi16 = _mm_srli_epi16(N1_epi16, 4);
-
-				N3_epi16 = _mm_unpacklo_epi8(N2_epi16, N1_epi16);
-				N4_epi16 = _mm_unpackhi_epi8(N2_epi16, N1_epi16);
-
-				b4_epi16 = _mm_unpackhi_epi8 (N4_epi16, zero);
-				b3_epi16 = _mm_unpacklo_epi8 (N4_epi16, zero);
-				b2_epi16 = _mm_unpackhi_epi8 (N3_epi16, zero);
-				b1_epi16 = _mm_unpacklo_epi8 (N3_epi16, zero);
-
-				B4_epi16 = _mm_unpackhi_epi8 (B2_epi16, zero);
-				B3_epi16 = _mm_unpacklo_epi8 (B2_epi16, zero);
-				B2_epi16 = _mm_unpackhi_epi8 (B1_epi16, zero);
-				B1_epi16 = _mm_unpacklo_epi8 (B1_epi16, zero);
-
-				B4_epi16 = _mm_slli_epi16(B4_epi16, 4);
-				B3_epi16 = _mm_slli_epi16(B3_epi16, 4);
-				B2_epi16 = _mm_slli_epi16(B2_epi16, 4);
-				B1_epi16 = _mm_slli_epi16(B1_epi16, 4);
-
-				b1_epi16 = _mm_or_si128(b1_epi16, B1_epi16);
-				b2_epi16 = _mm_or_si128(b2_epi16, B2_epi16);
-				b3_epi16 = _mm_or_si128(b3_epi16, B3_epi16);
-				b4_epi16 = _mm_or_si128(b4_epi16, B4_epi16);
-
-				b1_epi16 = _mm_slli_epi16(b1_epi16, 4);
-				b2_epi16 = _mm_slli_epi16(b2_epi16, 4);
-				b3_epi16 = _mm_slli_epi16(b3_epi16, 4);
-				b4_epi16 = _mm_slli_epi16(b4_epi16, 4);
-
-
-
-				_mm_store_si128(dstGB_epi16++, _mm_unpacklo_epi16(gB1_epi16, b1_epi16));
-				_mm_store_si128(dstGB_epi16++, _mm_unpackhi_epi16(gB1_epi16, b1_epi16));
-				_mm_store_si128(dstGB_epi16++, _mm_unpacklo_epi16(gB2_epi16, b2_epi16));
-				_mm_store_si128(dstGB_epi16++, _mm_unpackhi_epi16(gB2_epi16, b2_epi16));
-				_mm_store_si128(dstGB_epi16++, _mm_unpacklo_epi16(gB3_epi16, b3_epi16));
-				_mm_store_si128(dstGB_epi16++, _mm_unpackhi_epi16(gB3_epi16, b3_epi16));
-				_mm_store_si128(dstGB_epi16++, _mm_unpacklo_epi16(gB4_epi16, b4_epi16));
-				_mm_store_si128(dstGB_epi16++, _mm_unpackhi_epi16(gB4_epi16, b4_epi16));
+				const uint8_t *Br  = outB;
+				const uint8_t *BgA = outB + width;
+				const uint8_t *BgB = outB + width * 2;
+				const uint8_t *Bb  = outB + width * 3;
+				const uint8_t *Nr  = outN;
+				const uint8_t *NgA = outN + (width >> 1);
+				const uint8_t *NgB = outN + width;
+				const uint8_t *Nb  = outN + width + (width >> 1);
+				for (x = 0; x < width; x++)
+				{
+					uint16_t rv  = (uint16_t)(((uint16_t)Br[x]  << 4) | ((Nr[x >> 1]  >> ((x & 1) << 2)) & 0x0f));
+					uint16_t gAv = (uint16_t)(((uint16_t)BgA[x] << 4) | ((NgA[x >> 1] >> ((x & 1) << 2)) & 0x0f));
+					uint16_t gBv = (uint16_t)(((uint16_t)BgB[x] << 4) | ((NgB[x >> 1] >> ((x & 1) << 2)) & 0x0f));
+					uint16_t bv  = (uint16_t)(((uint16_t)Bb[x]  << 4) | ((Nb[x >> 1]  >> ((x & 1) << 2)) & 0x0f));
+					dptrRG[2 * x + 0] = (PIXEL16U)(rv  << 4);
+					dptrRG[2 * x + 1] = (PIXEL16U)(gAv << 4);
+					dptrGB[2 * x + 0] = (PIXEL16U)(gBv << 4);
+					dptrGB[2 * x + 1] = (PIXEL16U)(bv  << 4);
+				}
 			}
 		}
 
@@ -2999,7 +2005,12 @@ int ConvertPackedToBYR2(int width, int height, uint32_t *uncompressed_chunk, uin
 	return 0;
 }
 
-int ConvertPackedToBYR3(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch)
+int ConvertPackedToBYR2(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch, unsigned short *curve)
+{
+	return g_cfhd_simd.convert_packed_to_byr2(width, height, uncompressed_chunk, uncompressed_size, output_buffer, output_pitch, curve);
+}
+
+int ConvertPackedToBYR3_scalar(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch)
 {
 	int row, x;
 
@@ -3022,69 +2033,10 @@ int ConvertPackedToBYR3(int width, int height, uint32_t *uncompressed_chunk, uin
 		outN += width * 4;
 
 		{
-			__m128i g1_epi16;
-			__m128i g2_epi16;
-			__m128i g3_epi16;
-			__m128i g4_epi16;
-			__m128i B1_epi16;
-			__m128i N1_epi16;
-			__m128i B2_epi16;
-			__m128i N2_epi16;
-			__m128i B3_epi16;
-			__m128i N3_epi16;
-			__m128i B4_epi16;
-			__m128i N4_epi16;
-			__m128i zero = _mm_set1_epi16(0);
-			__m128i MaskUp = _mm_set1_epi16(0xf0f0);
-			__m128i MaskDn = _mm_set1_epi16(0x0f0f);
-
-			__m128i *dst_epi16 = (__m128i *)dptr;
-			__m128i *outB_epi16 = (__m128i *)outB;
-			__m128i *outN_epi16 = (__m128i *)outN;
-
-
-			for(x=0; x<width*4; x+=32)
+			for (x = 0; x < width * 4; x++)
 			{
-				B1_epi16 = _mm_loadu_si128(outB_epi16++);
-				B2_epi16 = _mm_loadu_si128(outB_epi16++);
-				N1_epi16 = _mm_loadu_si128(outN_epi16++);
-
-				N2_epi16 = _mm_and_si128(N1_epi16, MaskDn);
-				N1_epi16 = _mm_and_si128(N1_epi16, MaskUp);
-				N1_epi16 = _mm_srli_epi16(N1_epi16, 4);
-
-				N3_epi16 = _mm_unpacklo_epi8(N2_epi16, N1_epi16);
-				N4_epi16 = _mm_unpackhi_epi8(N2_epi16, N1_epi16);
-
-				g4_epi16 = _mm_unpackhi_epi8 (N4_epi16, zero);
-				g3_epi16 = _mm_unpacklo_epi8 (N4_epi16, zero);
-				g2_epi16 = _mm_unpackhi_epi8 (N3_epi16, zero);
-				g1_epi16 = _mm_unpacklo_epi8 (N3_epi16, zero);
-
-				B4_epi16 = _mm_unpackhi_epi8 (B2_epi16, zero);
-				B3_epi16 = _mm_unpacklo_epi8 (B2_epi16, zero);
-				B2_epi16 = _mm_unpackhi_epi8 (B1_epi16, zero);
-				B1_epi16 = _mm_unpacklo_epi8 (B1_epi16, zero);
-
-				B4_epi16 = _mm_slli_epi16(B4_epi16, 4);
-				B3_epi16 = _mm_slli_epi16(B3_epi16, 4);
-				B2_epi16 = _mm_slli_epi16(B2_epi16, 4);
-				B1_epi16 = _mm_slli_epi16(B1_epi16, 4);
-
-				g1_epi16 = _mm_or_si128(g1_epi16, B1_epi16);
-				g2_epi16 = _mm_or_si128(g2_epi16, B2_epi16);
-				g3_epi16 = _mm_or_si128(g3_epi16, B3_epi16);
-				g4_epi16 = _mm_or_si128(g4_epi16, B4_epi16);
-
-				g1_epi16 = _mm_srli_epi16(g1_epi16, 2); //12-bit down 10-bit.
-				g2_epi16 = _mm_srli_epi16(g2_epi16, 2);
-				g3_epi16 = _mm_srli_epi16(g3_epi16, 2);
-				g4_epi16 = _mm_srli_epi16(g4_epi16, 2);
-
-				_mm_store_si128(dst_epi16++, g1_epi16);
-				_mm_store_si128(dst_epi16++, g2_epi16);
-				_mm_store_si128(dst_epi16++, g3_epi16);
-				_mm_store_si128(dst_epi16++, g4_epi16);
+				uint16_t v = (uint16_t)(((uint16_t)outB[x] << 4) | ((outN[x >> 1] >> ((x & 1) << 2)) & 0x0f));
+				dptr[x] = (PIXEL16U)(v >> 2);
 			}
 		}
 	}
@@ -3092,7 +2044,12 @@ int ConvertPackedToBYR3(int width, int height, uint32_t *uncompressed_chunk, uin
 	return 0;
 }
 
-int ConvertBYR3ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t *buffer)
+int ConvertPackedToBYR3(int width, int height, uint32_t *uncompressed_chunk, uint32_t uncompressed_size, uint8_t *output_buffer, int output_pitch)
+{
+	return g_cfhd_simd.convert_packed_to_byr3(width, height, uncompressed_chunk, uncompressed_size, output_buffer, output_pitch);
+}
+
+int ConvertBYR3ToPacked_scalar(uint8_t *data, int pitch, int width, int height, uint8_t *buffer)
 {
 	int row,x;
 
@@ -3110,72 +2067,9 @@ int ConvertBYR3ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 		outN = outB;
 		outN += width * 4;
 
-#if 1
-		{
-			__m128i g1_epi16;
-			__m128i g2_epi16;
-			__m128i g3_epi16;
-			__m128i g4_epi16;
-			__m128i B1_epi16;
-			__m128i N1_epi16;
-			__m128i B2_epi16;
-			__m128i N2_epi16;
-			__m128i B3_epi16;
-			__m128i N3_epi16;
-			__m128i B4_epi16;
-			__m128i N4_epi16;
-			__m128i MaskHi = _mm_set1_epi16(0x00f0);
-
-			__m128i *src_epi16 = (__m128i *)sptr;
-			__m128i *outB_epi16 = (__m128i *)outB;
-			__m128i *outN_epi16 = (__m128i *)outN;
-
-
-			for(x=0; x<width*4; x+=32)
-			{
-				// Read the first group of 8 16-bit packed 12-bit pixels
-				g1_epi16 = _mm_load_si128(src_epi16++);
-				g2_epi16 = _mm_load_si128(src_epi16++);
-				g3_epi16 = _mm_load_si128(src_epi16++);
-				g4_epi16 = _mm_load_si128(src_epi16++);
-
-				// boost to 12-bit first
-				g1_epi16 = _mm_slli_epi16(g1_epi16, 2);
-				g2_epi16 = _mm_slli_epi16(g2_epi16, 2);
-				g3_epi16 = _mm_slli_epi16(g3_epi16, 2);
-				g4_epi16 = _mm_slli_epi16(g4_epi16, 2);
-
-				B1_epi16 = _mm_srli_epi16(g1_epi16, 4);
-				N1_epi16 = _mm_slli_epi16(g1_epi16, 4);
-				B2_epi16 = _mm_srli_epi16(g2_epi16, 4);
-				N2_epi16 = _mm_slli_epi16(g2_epi16, 4);
-				B3_epi16 = _mm_srli_epi16(g3_epi16, 4);
-				N3_epi16 = _mm_slli_epi16(g3_epi16, 4);
-				B4_epi16 = _mm_srli_epi16(g4_epi16, 4);
-				N4_epi16 = _mm_slli_epi16(g4_epi16, 4);
-
-				N1_epi16 = _mm_and_si128(N1_epi16, MaskHi);
-				N2_epi16 = _mm_and_si128(N2_epi16, MaskHi);
-				N3_epi16 = _mm_and_si128(N3_epi16, MaskHi);
-				N4_epi16 = _mm_and_si128(N4_epi16, MaskHi);
-
-				B1_epi16 = _mm_packus_epi16(B1_epi16, B2_epi16);
-				N1_epi16 = _mm_packus_epi16(N1_epi16, N2_epi16);
-
-				B2_epi16 = _mm_packus_epi16(B3_epi16, B4_epi16);
-				N2_epi16 = _mm_packus_epi16(N3_epi16, N4_epi16);
-
-				N2_epi16 = _mm_srli_epi16(N2_epi16, 4);
-				N1_epi16 = _mm_or_si128(N1_epi16, N2_epi16);
-
-				_mm_store_si128(outB_epi16++, B1_epi16);
-				_mm_store_si128(outB_epi16++, B2_epi16);
-				_mm_store_si128(outN_epi16++, N1_epi16);
-			}
-		}
-#else
 		for(x=0; x<width * 4; x+=32) //R, G1,G2, B
 		{
+			uint16_t g1[32];
 			int xx;
 			for(xx=0;xx<32;xx++)
 			{
@@ -3191,10 +2085,14 @@ int ConvertBYR3ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 				*outN++ = ((g1[xx] << 4) & 0xf0) | (g1[xx+1] & 0xf);
 			}
 		}
-#endif
 	}
 
 	return 3 * width * 4 * height / 2;
+}
+
+int ConvertBYR3ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t *buffer)
+{
+	return g_cfhd_simd.convert_byr3_to_packed(data, pitch, width, height, buffer);
 }
 
 
@@ -3360,7 +2258,7 @@ int ConvertDPX0ToRGB10(uint8_t *data, int pitch, int width, int height, int unc_
 }
 
 
-int ConvertBYR4ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t *buffer, int bayer_format)
+int ConvertBYR4ToPacked_scalar(uint8_t *data, int pitch, int width, int height, uint8_t *buffer, int bayer_format)
 {
 	int row,x;
 
@@ -3392,1063 +2290,9 @@ int ConvertBYR4ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 		outNG2 = outNG1 + (width>>1);
 		outNB = outNG2 + (width>>1);
 
-#if 1
-		{
-			__m128i rg_epi16;
-			__m128i gb_epi16;
-			__m128i gr_epi16;
-			__m128i bg_epi16;
-			__m128i t_epi16;
-			__m128i r_epi16;
-			__m128i g1_epi16;
-			__m128i g2_epi16;
-			__m128i b_epi16;
-			__m128i Br_epi16;
-			__m128i Bg1_epi16;
-			__m128i Bg2_epi16;
-			__m128i Bb_epi16;
-			__m128i Nr_epi16;
-			__m128i Ng1_epi16;
-			__m128i Ng2_epi16;
-			__m128i Nb_epi16;
-			__m128i Brb_epi16;
-			__m128i Bg1b_epi16;
-			__m128i Bg2b_epi16;
-			__m128i Bbb_epi16;
-			__m128i Nra_epi16;
-			__m128i Ng1a_epi16;
-			__m128i Ng2a_epi16;
-			__m128i Nba_epi16;
-			__m128i Nrb_epi16;
-			__m128i Ng1b_epi16;
-			__m128i Ng2b_epi16;
-			__m128i Nbb_epi16;
-			__m128i Nrc_epi16;
-			__m128i Ng1c_epi16;
-			__m128i Ng2c_epi16;
-			__m128i Nbc_epi16;
-			__m128i Nrd_epi16;
-			__m128i Ng1d_epi16;
-			__m128i Ng2d_epi16;
-			__m128i Nbd_epi16;
-			__m128i ZeroHi = _mm_set1_epi32(0x0000ffff);
-			__m128i MaskHi = _mm_set1_epi16(0x00f0);
-
-			__m128i *src1_epi16 = (__m128i *)sptr1;
-			__m128i *src2_epi16 = (__m128i *)sptr2;
-			__m128i *outBR_epi16 = (__m128i *)outBR;
-			__m128i *outBG1_epi16 = (__m128i *)outBG1;
-			__m128i *outBG2_epi16 = (__m128i *)outBG2;
-			__m128i *outBB_epi16 = (__m128i *)outBB;
-			__m128i *outNR_epi16 = (__m128i *)outNR;
-			__m128i *outNG1_epi16 = (__m128i *)outNG1;
-			__m128i *outNG2_epi16 = (__m128i *)outNG2;
-			__m128i *outNB_epi16 = (__m128i *)outNB;
-
-
-			switch(bayer_format)
-			{
-				case BAYER_FORMAT_RED_GRN: //Red-grn phase
-					for(x=0; x<width; x+=32) //R,G1,R,G1... G2,B,G2,B...
-					{
-					/*	int xx;
-						sptr1 = (PIXEL16U *)src1_epi16;
-						sptr2 = (PIXEL16U *)src2_epi16;
-						for(xx=0;xx<32;xx++)
-						{
-							sptr1[xx*2] = (x+xx)<<4;
-							sptr1[xx*2+1] = (x+xx)<<4;
-							sptr2[xx*2] = (x+xx)<<4;
-							sptr2[xx*2+1] = (x+xx)<<4;
-						}*/
-
-						rg_epi16 = _mm_load_si128(src1_epi16++);
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);	 //shift 16-bit to 12-bit
-						g1_epi16 = _mm_srli_epi32(rg_epi16, 16);
-						r_epi16 = _mm_and_si128(rg_epi16, ZeroHi);
-						rg_epi16 = _mm_load_si128(src1_epi16++);
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(rg_epi16, 16);
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(rg_epi16, ZeroHi);
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);
-
-
-						gb_epi16 = _mm_load_si128(src2_epi16++);
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);	 //shift 16-bit to 12-bit
-						b_epi16 = _mm_srli_epi32(gb_epi16, 16);
-						g2_epi16 = _mm_and_si128(gb_epi16, ZeroHi);
-						gb_epi16 = _mm_load_si128(src2_epi16++);
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gb_epi16, 16);
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(gb_epi16, ZeroHi);
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);
-
-
-						Br_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_and_si128(Nra_epi16, MaskHi); //0x00f0
-						Bg1_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_and_si128(Ng1a_epi16, MaskHi); //0x00f0
-						Bg2_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_and_si128(Ng2a_epi16, MaskHi); //0x00f0
-						Bb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_and_si128(Nba_epi16, MaskHi); //0x00f0
-
-
-
-						rg_epi16 = _mm_load_si128(src1_epi16++);
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);	 //shift 16-bit to 12-bit
-						g1_epi16 = _mm_srli_epi32(rg_epi16, 16);
-						r_epi16 = _mm_and_si128(rg_epi16, ZeroHi);
-						rg_epi16 = _mm_load_si128(src1_epi16++);
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(rg_epi16, 16);
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(rg_epi16, ZeroHi);
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);
-
-
-						gb_epi16 = _mm_load_si128(src2_epi16++);
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);	 //shift 16-bit to 12-bit
-						b_epi16 = _mm_srli_epi32(gb_epi16, 16);
-						g2_epi16 = _mm_and_si128(gb_epi16, ZeroHi);
-						gb_epi16 = _mm_load_si128(src2_epi16++);
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gb_epi16, 16);
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(gb_epi16, ZeroHi);
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);
-
-						Brb_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_and_si128(Nrb_epi16, MaskHi); //0x00f0
-						Bg1b_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_and_si128(Ng1b_epi16, MaskHi); //0x00f0
-						Bg2b_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_and_si128(Ng2b_epi16, MaskHi); //0x00f0
-						Bbb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_and_si128(Nbb_epi16, MaskHi); //0x00f0
-
-
-						Br_epi16 = _mm_packus_epi16(Br_epi16, Brb_epi16);
-						Bg1_epi16 = _mm_packus_epi16(Bg1_epi16, Bg1b_epi16);
-						Bg2_epi16 = _mm_packus_epi16(Bg2_epi16, Bg2b_epi16);
-						Bb_epi16 = _mm_packus_epi16(Bb_epi16, Bbb_epi16);
-
-						_mm_store_si128(outBR_epi16++, Br_epi16);
-						_mm_store_si128(outBG1_epi16++, Bg1_epi16);
-						_mm_store_si128(outBG2_epi16++, Bg2_epi16);
-						_mm_store_si128(outBB_epi16++, Bb_epi16);
-
-						Nrc_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Ng1c_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng2c_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Nbc_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-
-
-						rg_epi16 = _mm_load_si128(src1_epi16++);
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);	 //shift 16-bit to 12-bit
-						g1_epi16 = _mm_srli_epi32(rg_epi16, 16);
-						r_epi16 = _mm_and_si128(rg_epi16, ZeroHi);
-						rg_epi16 = _mm_load_si128(src1_epi16++);
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(rg_epi16, 16);
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(rg_epi16, ZeroHi);
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);
-
-
-						gb_epi16 = _mm_load_si128(src2_epi16++);
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);	 //shift 16-bit to 12-bit
-						b_epi16 = _mm_srli_epi32(gb_epi16, 16);
-						g2_epi16 = _mm_and_si128(gb_epi16, ZeroHi);
-						gb_epi16 = _mm_load_si128(src2_epi16++);
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gb_epi16, 16);
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(gb_epi16, ZeroHi);
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);
-
-						Br_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_and_si128(Nra_epi16, MaskHi); //0x00f0
-						Bg1_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_and_si128(Ng1a_epi16, MaskHi); //0x00f0
-						Bg2_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_and_si128(Ng2a_epi16, MaskHi); //0x00f0
-						Bb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_and_si128(Nba_epi16, MaskHi); //0x00f0
-
-
-
-						rg_epi16 = _mm_load_si128(src1_epi16++);
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);	 //shift 16-bit to 12-bit
-						g1_epi16 = _mm_srli_epi32(rg_epi16, 16);
-						r_epi16 = _mm_and_si128(rg_epi16, ZeroHi);
-						rg_epi16 = _mm_load_si128(src1_epi16++);
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(rg_epi16, 16);
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(rg_epi16, ZeroHi);
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);
-
-
-						gb_epi16 = _mm_load_si128(src2_epi16++);
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);	 //shift 16-bit to 12-bit
-						b_epi16 = _mm_srli_epi32(gb_epi16, 16);
-						g2_epi16 = _mm_and_si128(gb_epi16, ZeroHi);
-						gb_epi16 = _mm_load_si128(src2_epi16++);
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gb_epi16, 16);
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(gb_epi16, ZeroHi);
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);
-
-						Brb_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_and_si128(Nrb_epi16, MaskHi); //0x00f0
-						Bg1b_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_and_si128(Ng1b_epi16, MaskHi); //0x00f0
-						Bg2b_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_and_si128(Ng2b_epi16, MaskHi); //0x00f0
-						Bbb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_and_si128(Nbb_epi16, MaskHi); //0x00f0
-
-
-						Br_epi16 = _mm_packus_epi16(Br_epi16, Brb_epi16);
-						Bg1_epi16 = _mm_packus_epi16(Bg1_epi16, Bg1b_epi16);
-						Bg2_epi16 = _mm_packus_epi16(Bg2_epi16, Bg2b_epi16);
-						Bb_epi16 = _mm_packus_epi16(Bb_epi16, Bbb_epi16);
-
-						_mm_store_si128(outBR_epi16++, Br_epi16);
-						_mm_store_si128(outBG1_epi16++, Bg1_epi16);
-						_mm_store_si128(outBG2_epi16++, Bg2_epi16);
-						_mm_store_si128(outBB_epi16++, Bb_epi16);
-
-						Nrd_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Ng1d_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng2d_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Nbd_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-
-
-						Nra_epi16 = _mm_and_si128(Nrc_epi16, MaskHi); //00600040002000000
-						Nrc_epi16 = _mm_srli_epi16(Nrc_epi16, 8);	  //00706050403020100
-						Nrc_epi16 = _mm_and_si128(Nrc_epi16, MaskHi); //00700050003000100
-						Nrb_epi16 = _mm_and_si128(Nrd_epi16, MaskHi); //00e000c000a000800
-						Nrd_epi16 = _mm_srli_epi16(Nrd_epi16, 8);	  //00f0e0d0c0b0a0908
-						Nrd_epi16 = _mm_and_si128(Nrd_epi16, MaskHi); //00f000d000b000900
-						Nra_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Nra_epi16 = _mm_srli_epi16(Nra_epi16,4);
-						Nrb_epi16 = _mm_packus_epi16(Nrc_epi16,Nrd_epi16);
-						Nr_epi16 = _mm_or_si128(Nra_epi16, Nrb_epi16);
-
-						Ng1a_epi16 = _mm_and_si128(Ng1c_epi16, MaskHi); //00600040002000000
-						Ng1c_epi16 = _mm_srli_epi16(Ng1c_epi16, 8);	  //00706050403020100
-						Ng1c_epi16 = _mm_and_si128(Ng1c_epi16, MaskHi); //00700050003000100
-						Ng1b_epi16 = _mm_and_si128(Ng1d_epi16, MaskHi); //00e000c000a000800
-						Ng1d_epi16 = _mm_srli_epi16(Ng1d_epi16, 8);	  //00f0e0d0c0b0a0908
-						Ng1d_epi16 = _mm_and_si128(Ng1d_epi16, MaskHi); //00f000d000b000900
-						Ng1a_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng1a_epi16 = _mm_srli_epi16(Ng1a_epi16,4);
-						Ng1b_epi16 = _mm_packus_epi16(Ng1c_epi16,Ng1d_epi16);
-						Ng1_epi16 = _mm_or_si128(Ng1a_epi16, Ng1b_epi16);
-
-						Ng2a_epi16 = _mm_and_si128(Ng2c_epi16, MaskHi); //00600040002000000
-						Ng2c_epi16 = _mm_srli_epi16(Ng2c_epi16, 8);	  //00706050403020100
-						Ng2c_epi16 = _mm_and_si128(Ng2c_epi16, MaskHi); //00700050003000100
-						Ng2b_epi16 = _mm_and_si128(Ng2d_epi16, MaskHi); //00e000c000a000800
-						Ng2d_epi16 = _mm_srli_epi16(Ng2d_epi16, 8);	  //00f0e0d0c0b0a0908
-						Ng2d_epi16 = _mm_and_si128(Ng2d_epi16, MaskHi); //00f000d000b000900
-						Ng2a_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Ng2a_epi16 = _mm_srli_epi16(Ng2a_epi16,4);
-						Ng2b_epi16 = _mm_packus_epi16(Ng2c_epi16,Ng2d_epi16);
-						Ng2_epi16 = _mm_or_si128(Ng2a_epi16, Ng2b_epi16);
-
-						Nba_epi16 = _mm_and_si128(Nbc_epi16, MaskHi); //00600040002000000
-						Nbc_epi16 = _mm_srli_epi16(Nbc_epi16, 8);	  //00706050403020100
-						Nbc_epi16 = _mm_and_si128(Nbc_epi16, MaskHi); //00700050003000100
-						Nbb_epi16 = _mm_and_si128(Nbd_epi16, MaskHi); //00e000c000a000800
-						Nbd_epi16 = _mm_srli_epi16(Nbd_epi16, 8);	  //00f0e0d0c0b0a0908
-						Nbd_epi16 = _mm_and_si128(Nbd_epi16, MaskHi); //00f000d000b000900
-						Nba_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-						Nba_epi16 = _mm_srli_epi16(Nba_epi16,4);
-						Nbb_epi16 = _mm_packus_epi16(Nbc_epi16,Nbd_epi16);
-						Nb_epi16 = _mm_or_si128(Nba_epi16, Nbb_epi16);
-
-
-						_mm_store_si128(outNR_epi16++, Nr_epi16);
-						_mm_store_si128(outNG1_epi16++, Ng1_epi16);
-						_mm_store_si128(outNG2_epi16++, Ng2_epi16);
-						_mm_store_si128(outNB_epi16++, Nb_epi16);
-
-					}
-					break;
-				case BAYER_FORMAT_GRN_RED:// grn-red
-					for(x=0; x<width; x+=32) //R,G1,R,G1... G2,B,G2,B...
-					{
-					/*	int xx;
-						sptr1 = (PIXEL16U *)src1_epi16;
-						sptr2 = (PIXEL16U *)src2_epi16;
-						for(xx=0;xx<32;xx++)
-						{
-							sptr1[xx*2] = (x+xx)<<4;
-							sptr1[xx*2+1] = (x+xx)<<4;
-							sptr2[xx*2] = (x+xx)<<4;
-							sptr2[xx*2+1] = (x+xx)<<4;
-						}*/
-
-						rg_epi16 = _mm_load_si128(src1_epi16++);		//r,g,r,g,r,g,r,g
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);			//shift 16-bit to 12-bit
-						r_epi16 = _mm_srli_epi32(rg_epi16, 16);			//0,r,0,r,0,r,0,r
-						g1_epi16 = _mm_and_si128(rg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						rg_epi16 = _mm_load_si128(src1_epi16++);  		//r,g,r,g,r,g,r,g
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(rg_epi16, 16);			//0,r,0,r,0,r,0,r
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);	//r,r,r,r,r,r,r,r
-						t_epi16 = _mm_and_si128(rg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-
-
-						gb_epi16 = _mm_load_si128(src2_epi16++);		//g,b,g,b,g,b,g,b
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);			//shift 16-bit to 12-bit
-						g2_epi16 = _mm_srli_epi32(gb_epi16, 16);		//0,g,0,g,0,g,0,g
-						b_epi16 = _mm_and_si128(gb_epi16, ZeroHi);		//0,b,0,b,0,b,0,b
-						gb_epi16 = _mm_load_si128(src2_epi16++);  		//g,b,g,b,g,b,g,b
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gb_epi16, 16);			//0,g,0,g,0,g,0,g
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-						t_epi16 = _mm_and_si128(gb_epi16, ZeroHi);		//0,b,0,b,0,b,0,b
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);	//b,b,b,b,b,b,b,b
-
-
-						Br_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_and_si128(Nra_epi16, MaskHi); //0x00f0
-						Bg1_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_and_si128(Ng1a_epi16, MaskHi); //0x00f0
-						Bg2_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_and_si128(Ng2a_epi16, MaskHi); //0x00f0
-						Bb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_and_si128(Nba_epi16, MaskHi); //0x00f0
-
-
-
-						rg_epi16 = _mm_load_si128(src1_epi16++);		//r,g,r,g,r,g,r,g
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);			//shift 16-bit to 12-bit
-						r_epi16 = _mm_srli_epi32(rg_epi16, 16);			//0,r,0,r,0,r,0,r
-						g1_epi16 = _mm_and_si128(rg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						rg_epi16 = _mm_load_si128(src1_epi16++);  		//r,g,r,g,r,g,r,g
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(rg_epi16, 16);			//0,r,0,r,0,r,0,r
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);	//r,r,r,r,r,r,r,r
-						t_epi16 = _mm_and_si128(rg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-
-
-						gb_epi16 = _mm_load_si128(src2_epi16++);		//g,b,g,b,g,b,g,b
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);			//shift 16-bit to 12-bit
-						g2_epi16 = _mm_srli_epi32(gb_epi16, 16);		//0,g,0,g,0,g,0,g
-						b_epi16 = _mm_and_si128(gb_epi16, ZeroHi);		//0,b,0,b,0,b,0,b
-						gb_epi16 = _mm_load_si128(src2_epi16++);  		//g,b,g,b,g,b,g,b
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gb_epi16, 16);			//0,g,0,g,0,g,0,g
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-						t_epi16 = _mm_and_si128(gb_epi16, ZeroHi);		//0,b,0,b,0,b,0,b
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);	//b,b,b,b,b,b,b,b
-
-						Brb_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_and_si128(Nrb_epi16, MaskHi); //0x00f0
-						Bg1b_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_and_si128(Ng1b_epi16, MaskHi); //0x00f0
-						Bg2b_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_and_si128(Ng2b_epi16, MaskHi); //0x00f0
-						Bbb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_and_si128(Nbb_epi16, MaskHi); //0x00f0
-
-
-						Br_epi16 = _mm_packus_epi16(Br_epi16, Brb_epi16);
-						Bg1_epi16 = _mm_packus_epi16(Bg1_epi16, Bg1b_epi16);
-						Bg2_epi16 = _mm_packus_epi16(Bg2_epi16, Bg2b_epi16);
-						Bb_epi16 = _mm_packus_epi16(Bb_epi16, Bbb_epi16);
-
-						_mm_store_si128(outBR_epi16++, Br_epi16);
-						_mm_store_si128(outBG1_epi16++, Bg1_epi16);
-						_mm_store_si128(outBG2_epi16++, Bg2_epi16);
-						_mm_store_si128(outBB_epi16++, Bb_epi16);
-
-						Nrc_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Ng1c_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng2c_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Nbc_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-
-
-						rg_epi16 = _mm_load_si128(src1_epi16++);		//r,g,r,g,r,g,r,g
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);			//shift 16-bit to 12-bit
-						r_epi16 = _mm_srli_epi32(rg_epi16, 16);			//0,r,0,r,0,r,0,r
-						g1_epi16 = _mm_and_si128(rg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						rg_epi16 = _mm_load_si128(src1_epi16++);  		//r,g,r,g,r,g,r,g
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(rg_epi16, 16);			//0,r,0,r,0,r,0,r
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);	//r,r,r,r,r,r,r,r
-						t_epi16 = _mm_and_si128(rg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-
-
-						gb_epi16 = _mm_load_si128(src2_epi16++);		//g,b,g,b,g,b,g,b
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);			//shift 16-bit to 12-bit
-						g2_epi16 = _mm_srli_epi32(gb_epi16, 16);		//0,g,0,g,0,g,0,g
-						b_epi16 = _mm_and_si128(gb_epi16, ZeroHi);		//0,b,0,b,0,b,0,b
-						gb_epi16 = _mm_load_si128(src2_epi16++);  		//g,b,g,b,g,b,g,b
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gb_epi16, 16);			//0,g,0,g,0,g,0,g
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-						t_epi16 = _mm_and_si128(gb_epi16, ZeroHi);		//0,b,0,b,0,b,0,b
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);	//b,b,b,b,b,b,b,b
-
-						Br_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_and_si128(Nra_epi16, MaskHi); //0x00f0
-						Bg1_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_and_si128(Ng1a_epi16, MaskHi); //0x00f0
-						Bg2_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_and_si128(Ng2a_epi16, MaskHi); //0x00f0
-						Bb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_and_si128(Nba_epi16, MaskHi); //0x00f0
-
-
-
-						rg_epi16 = _mm_load_si128(src1_epi16++);		//r,g,r,g,r,g,r,g
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);			//shift 16-bit to 12-bit
-						r_epi16 = _mm_srli_epi32(rg_epi16, 16);			//0,r,0,r,0,r,0,r
-						g1_epi16 = _mm_and_si128(rg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						rg_epi16 = _mm_load_si128(src1_epi16++);  		//r,g,r,g,r,g,r,g
-						rg_epi16 = _mm_srli_epi16(rg_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(rg_epi16, 16);			//0,r,0,r,0,r,0,r
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);	//r,r,r,r,r,r,r,r
-						t_epi16 = _mm_and_si128(rg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-
-
-						gb_epi16 = _mm_load_si128(src2_epi16++);		//g,b,g,b,g,b,g,b
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);			//shift 16-bit to 12-bit
-						g2_epi16 = _mm_srli_epi32(gb_epi16, 16);		//0,g,0,g,0,g,0,g
-						b_epi16 = _mm_and_si128(gb_epi16, ZeroHi);		//0,b,0,b,0,b,0,b
-						gb_epi16 = _mm_load_si128(src2_epi16++);  		//g,b,g,b,g,b,g,b
-						gb_epi16 = _mm_srli_epi16(gb_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gb_epi16, 16);			//0,g,0,g,0,g,0,g
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-						t_epi16 = _mm_and_si128(gb_epi16, ZeroHi);		//0,b,0,b,0,b,0,b
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);	//b,b,b,b,b,b,b,b
-
-						Brb_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_and_si128(Nrb_epi16, MaskHi); //0x00f0
-						Bg1b_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_and_si128(Ng1b_epi16, MaskHi); //0x00f0
-						Bg2b_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_and_si128(Ng2b_epi16, MaskHi); //0x00f0
-						Bbb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_and_si128(Nbb_epi16, MaskHi); //0x00f0
-
-
-						Br_epi16 = _mm_packus_epi16(Br_epi16, Brb_epi16);
-						Bg1_epi16 = _mm_packus_epi16(Bg1_epi16, Bg1b_epi16);
-						Bg2_epi16 = _mm_packus_epi16(Bg2_epi16, Bg2b_epi16);
-						Bb_epi16 = _mm_packus_epi16(Bb_epi16, Bbb_epi16);
-
-						_mm_store_si128(outBR_epi16++, Br_epi16);
-						_mm_store_si128(outBG1_epi16++, Bg1_epi16);
-						_mm_store_si128(outBG2_epi16++, Bg2_epi16);
-						_mm_store_si128(outBB_epi16++, Bb_epi16);
-
-						Nrd_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Ng1d_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng2d_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Nbd_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-
-
-						Nra_epi16 = _mm_and_si128(Nrc_epi16, MaskHi); //00600040002000000
-						Nrc_epi16 = _mm_srli_epi16(Nrc_epi16, 8);	  //00706050403020100
-						Nrc_epi16 = _mm_and_si128(Nrc_epi16, MaskHi); //00700050003000100
-						Nrb_epi16 = _mm_and_si128(Nrd_epi16, MaskHi); //00e000c000a000800
-						Nrd_epi16 = _mm_srli_epi16(Nrd_epi16, 8);	  //00f0e0d0c0b0a0908
-						Nrd_epi16 = _mm_and_si128(Nrd_epi16, MaskHi); //00f000d000b000900
-						Nra_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Nra_epi16 = _mm_srli_epi16(Nra_epi16,4);
-						Nrb_epi16 = _mm_packus_epi16(Nrc_epi16,Nrd_epi16);
-						Nr_epi16 = _mm_or_si128(Nra_epi16, Nrb_epi16);
-
-						Ng1a_epi16 = _mm_and_si128(Ng1c_epi16, MaskHi); //00600040002000000
-						Ng1c_epi16 = _mm_srli_epi16(Ng1c_epi16, 8);	  //00706050403020100
-						Ng1c_epi16 = _mm_and_si128(Ng1c_epi16, MaskHi); //00700050003000100
-						Ng1b_epi16 = _mm_and_si128(Ng1d_epi16, MaskHi); //00e000c000a000800
-						Ng1d_epi16 = _mm_srli_epi16(Ng1d_epi16, 8);	  //00f0e0d0c0b0a0908
-						Ng1d_epi16 = _mm_and_si128(Ng1d_epi16, MaskHi); //00f000d000b000900
-						Ng1a_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng1a_epi16 = _mm_srli_epi16(Ng1a_epi16,4);
-						Ng1b_epi16 = _mm_packus_epi16(Ng1c_epi16,Ng1d_epi16);
-						Ng1_epi16 = _mm_or_si128(Ng1a_epi16, Ng1b_epi16);
-
-						Ng2a_epi16 = _mm_and_si128(Ng2c_epi16, MaskHi); //00600040002000000
-						Ng2c_epi16 = _mm_srli_epi16(Ng2c_epi16, 8);	  //00706050403020100
-						Ng2c_epi16 = _mm_and_si128(Ng2c_epi16, MaskHi); //00700050003000100
-						Ng2b_epi16 = _mm_and_si128(Ng2d_epi16, MaskHi); //00e000c000a000800
-						Ng2d_epi16 = _mm_srli_epi16(Ng2d_epi16, 8);	  //00f0e0d0c0b0a0908
-						Ng2d_epi16 = _mm_and_si128(Ng2d_epi16, MaskHi); //00f000d000b000900
-						Ng2a_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Ng2a_epi16 = _mm_srli_epi16(Ng2a_epi16,4);
-						Ng2b_epi16 = _mm_packus_epi16(Ng2c_epi16,Ng2d_epi16);
-						Ng2_epi16 = _mm_or_si128(Ng2a_epi16, Ng2b_epi16);
-
-						Nba_epi16 = _mm_and_si128(Nbc_epi16, MaskHi); //00600040002000000
-						Nbc_epi16 = _mm_srli_epi16(Nbc_epi16, 8);	  //00706050403020100
-						Nbc_epi16 = _mm_and_si128(Nbc_epi16, MaskHi); //00700050003000100
-						Nbb_epi16 = _mm_and_si128(Nbd_epi16, MaskHi); //00e000c000a000800
-						Nbd_epi16 = _mm_srli_epi16(Nbd_epi16, 8);	  //00f0e0d0c0b0a0908
-						Nbd_epi16 = _mm_and_si128(Nbd_epi16, MaskHi); //00f000d000b000900
-						Nba_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-						Nba_epi16 = _mm_srli_epi16(Nba_epi16,4);
-						Nbb_epi16 = _mm_packus_epi16(Nbc_epi16,Nbd_epi16);
-						Nb_epi16 = _mm_or_si128(Nba_epi16, Nbb_epi16);
-
-
-						_mm_store_si128(outNR_epi16++, Nr_epi16);
-						_mm_store_si128(outNG1_epi16++, Ng1_epi16);
-						_mm_store_si128(outNG2_epi16++, Ng2_epi16);
-						_mm_store_si128(outNB_epi16++, Nb_epi16);
-
-					}
-					break;
-				case BAYER_FORMAT_GRN_BLU:
-					for(x=0; x<width; x+=32) //G1,B,G1,B... R,G2,R,G2...
-					{
-					/*	int xx;
-						sptr1 = (PIXEL16U *)src1_epi16;
-						sptr2 = (PIXEL16U *)src2_epi16;
-						for(xx=0;xx<32;xx++)
-						{
-							sptr1[xx*2] = (x+xx)<<4;
-							sptr1[xx*2+1] = (x+xx)<<4;
-							sptr2[xx*2] = (x+xx)<<4;
-							sptr2[xx*2+1] = (x+xx)<<4;
-						}*/
-
-						bg_epi16 = _mm_load_si128(src1_epi16++);		//b,g,b,g,b,g,b,g
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);			//shift 16-bit to 12-bit
-						b_epi16 = _mm_srli_epi32(bg_epi16, 16);			//0,b,0,b,0,b,0,b
-						g1_epi16 = _mm_and_si128(bg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						bg_epi16 = _mm_load_si128(src1_epi16++);  		//b,g,b,g,b,g,b,g
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(bg_epi16, 16);			//0,b,0,b,0,b,0,b
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);	//b,b,b,b,b,b,b,b
-						t_epi16 = _mm_and_si128(bg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-
-
-						gr_epi16 = _mm_load_si128(src2_epi16++);		//g,r,g,r,g,r,g,r
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);			//shift 16-bit to 12-bit
-						g2_epi16 = _mm_srli_epi32(gr_epi16, 16);		//0,g,0,g,0,g,0,g
-						r_epi16 = _mm_and_si128(gr_epi16, ZeroHi);		//0,r,0,r,0,r,0,r
-						gr_epi16 = _mm_load_si128(src2_epi16++);  		//g,r,g,r,g,r,g,r
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gr_epi16, 16);			//0,g,0,g,0,g,0,g
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-						t_epi16 = _mm_and_si128(gr_epi16, ZeroHi);		//0,r,0,r,0,r,0,r
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);	//r,r,r,r,r,r,r,r
-
-
-						Br_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_and_si128(Nra_epi16, MaskHi); //0x00f0
-						Bg1_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_and_si128(Ng1a_epi16, MaskHi); //0x00f0
-						Bg2_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_and_si128(Ng2a_epi16, MaskHi); //0x00f0
-						Bb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_and_si128(Nba_epi16, MaskHi); //0x00f0
-
-
-
-						bg_epi16 = _mm_load_si128(src1_epi16++);		//b,g,b,g,b,g,b,g
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);			//shift 16-bit to 12-bit
-						b_epi16 = _mm_srli_epi32(bg_epi16, 16);			//0,b,0,b,0,b,0,b
-						g1_epi16 = _mm_and_si128(bg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						bg_epi16 = _mm_load_si128(src1_epi16++);  		//b,g,b,g,b,g,b,g
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(bg_epi16, 16);			//0,b,0,b,0,b,0,b
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);	//b,b,b,b,b,b,b,b
-						t_epi16 = _mm_and_si128(bg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-
-
-						gr_epi16 = _mm_load_si128(src2_epi16++);		//g,r,g,r,g,r,g,r
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);			//shift 16-bit to 12-bit
-						g2_epi16 = _mm_srli_epi32(gr_epi16, 16);		//0,g,0,g,0,g,0,g
-						r_epi16 = _mm_and_si128(gr_epi16, ZeroHi);		//0,r,0,r,0,r,0,r
-						gr_epi16 = _mm_load_si128(src2_epi16++);  		//g,r,g,r,g,r,g,r
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gr_epi16, 16);			//0,g,0,g,0,g,0,g
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-						t_epi16 = _mm_and_si128(gr_epi16, ZeroHi);		//0,r,0,r,0,r,0,r
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);	//r,r,r,r,r,r,r,r
-
-
-						Brb_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_and_si128(Nrb_epi16, MaskHi); //0x00f0
-						Bg1b_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_and_si128(Ng1b_epi16, MaskHi); //0x00f0
-						Bg2b_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_and_si128(Ng2b_epi16, MaskHi); //0x00f0
-						Bbb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_and_si128(Nbb_epi16, MaskHi); //0x00f0
-
-
-						Br_epi16 = _mm_packus_epi16(Br_epi16, Brb_epi16);
-						Bg1_epi16 = _mm_packus_epi16(Bg1_epi16, Bg1b_epi16);
-						Bg2_epi16 = _mm_packus_epi16(Bg2_epi16, Bg2b_epi16);
-						Bb_epi16 = _mm_packus_epi16(Bb_epi16, Bbb_epi16);
-
-						_mm_store_si128(outBR_epi16++, Br_epi16);
-						_mm_store_si128(outBG1_epi16++, Bg1_epi16);
-						_mm_store_si128(outBG2_epi16++, Bg2_epi16);
-						_mm_store_si128(outBB_epi16++, Bb_epi16);
-
-						Nrc_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Ng1c_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng2c_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Nbc_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-
-
-						bg_epi16 = _mm_load_si128(src1_epi16++);		//b,g,b,g,b,g,b,g
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);			//shift 16-bit to 12-bit
-						b_epi16 = _mm_srli_epi32(bg_epi16, 16);			//0,b,0,b,0,b,0,b
-						g1_epi16 = _mm_and_si128(bg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						bg_epi16 = _mm_load_si128(src1_epi16++);  		//b,g,b,g,b,g,b,g
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(bg_epi16, 16);			//0,b,0,b,0,b,0,b
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);	//b,b,b,b,b,b,b,b
-						t_epi16 = _mm_and_si128(bg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-
-
-						gr_epi16 = _mm_load_si128(src2_epi16++);		//g,r,g,r,g,r,g,r
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);			//shift 16-bit to 12-bit
-						g2_epi16 = _mm_srli_epi32(gr_epi16, 16);		//0,g,0,g,0,g,0,g
-						r_epi16 = _mm_and_si128(gr_epi16, ZeroHi);		//0,r,0,r,0,r,0,r
-						gr_epi16 = _mm_load_si128(src2_epi16++);  		//g,r,g,r,g,r,g,r
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gr_epi16, 16);			//0,g,0,g,0,g,0,g
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-						t_epi16 = _mm_and_si128(gr_epi16, ZeroHi);		//0,r,0,r,0,r,0,r
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);	//r,r,r,r,r,r,r,r
-
-						Br_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_and_si128(Nra_epi16, MaskHi); //0x00f0
-						Bg1_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_and_si128(Ng1a_epi16, MaskHi); //0x00f0
-						Bg2_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_and_si128(Ng2a_epi16, MaskHi); //0x00f0
-						Bb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_and_si128(Nba_epi16, MaskHi); //0x00f0
-
-
-
-						bg_epi16 = _mm_load_si128(src1_epi16++);		//b,g,b,g,b,g,b,g
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);			//shift 16-bit to 12-bit
-						b_epi16 = _mm_srli_epi32(bg_epi16, 16);			//0,b,0,b,0,b,0,b
-						g1_epi16 = _mm_and_si128(bg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						bg_epi16 = _mm_load_si128(src1_epi16++);  		//b,g,b,g,b,g,b,g
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(bg_epi16, 16);			//0,b,0,b,0,b,0,b
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);	//b,b,b,b,b,b,b,b
-						t_epi16 = _mm_and_si128(bg_epi16, ZeroHi);		//0,g,0,g,0,g,0,g
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-
-
-						gr_epi16 = _mm_load_si128(src2_epi16++);		//g,r,g,r,g,r,g,r
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);			//shift 16-bit to 12-bit
-						g2_epi16 = _mm_srli_epi32(gr_epi16, 16);		//0,g,0,g,0,g,0,g
-						r_epi16 = _mm_and_si128(gr_epi16, ZeroHi);		//0,r,0,r,0,r,0,r
-						gr_epi16 = _mm_load_si128(src2_epi16++);  		//g,r,g,r,g,r,g,r
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);			//shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gr_epi16, 16);			//0,g,0,g,0,g,0,g
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);	//g,g,g,g,g,g,g,g
-						t_epi16 = _mm_and_si128(gr_epi16, ZeroHi);		//0,r,0,r,0,r,0,r
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);	//r,r,r,r,r,r,r,r
-
-						Brb_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_and_si128(Nrb_epi16, MaskHi); //0x00f0
-						Bg1b_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_and_si128(Ng1b_epi16, MaskHi); //0x00f0
-						Bg2b_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_and_si128(Ng2b_epi16, MaskHi); //0x00f0
-						Bbb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_and_si128(Nbb_epi16, MaskHi); //0x00f0
-
-
-						Br_epi16 = _mm_packus_epi16(Br_epi16, Brb_epi16);
-						Bg1_epi16 = _mm_packus_epi16(Bg1_epi16, Bg1b_epi16);
-						Bg2_epi16 = _mm_packus_epi16(Bg2_epi16, Bg2b_epi16);
-						Bb_epi16 = _mm_packus_epi16(Bb_epi16, Bbb_epi16);
-
-						_mm_store_si128(outBR_epi16++, Br_epi16);
-						_mm_store_si128(outBG1_epi16++, Bg1_epi16);
-						_mm_store_si128(outBG2_epi16++, Bg2_epi16);
-						_mm_store_si128(outBB_epi16++, Bb_epi16);
-
-						Nrd_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Ng1d_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng2d_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Nbd_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-
-
-						Nra_epi16 = _mm_and_si128(Nrc_epi16, MaskHi); //00600040002000000
-						Nrc_epi16 = _mm_srli_epi16(Nrc_epi16, 8);	  //00706050403020100
-						Nrc_epi16 = _mm_and_si128(Nrc_epi16, MaskHi); //00700050003000100
-						Nrb_epi16 = _mm_and_si128(Nrd_epi16, MaskHi); //00e000c000a000800
-						Nrd_epi16 = _mm_srli_epi16(Nrd_epi16, 8);	  //00f0e0d0c0b0a0908
-						Nrd_epi16 = _mm_and_si128(Nrd_epi16, MaskHi); //00f000d000b000900
-						Nra_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Nra_epi16 = _mm_srli_epi16(Nra_epi16,4);
-						Nrb_epi16 = _mm_packus_epi16(Nrc_epi16,Nrd_epi16);
-						Nr_epi16 = _mm_or_si128(Nra_epi16, Nrb_epi16);
-
-						Ng1a_epi16 = _mm_and_si128(Ng1c_epi16, MaskHi); //00600040002000000
-						Ng1c_epi16 = _mm_srli_epi16(Ng1c_epi16, 8);	  //00706050403020100
-						Ng1c_epi16 = _mm_and_si128(Ng1c_epi16, MaskHi); //00700050003000100
-						Ng1b_epi16 = _mm_and_si128(Ng1d_epi16, MaskHi); //00e000c000a000800
-						Ng1d_epi16 = _mm_srli_epi16(Ng1d_epi16, 8);	  //00f0e0d0c0b0a0908
-						Ng1d_epi16 = _mm_and_si128(Ng1d_epi16, MaskHi); //00f000d000b000900
-						Ng1a_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng1a_epi16 = _mm_srli_epi16(Ng1a_epi16,4);
-						Ng1b_epi16 = _mm_packus_epi16(Ng1c_epi16,Ng1d_epi16);
-						Ng1_epi16 = _mm_or_si128(Ng1a_epi16, Ng1b_epi16);
-
-						Ng2a_epi16 = _mm_and_si128(Ng2c_epi16, MaskHi); //00600040002000000
-						Ng2c_epi16 = _mm_srli_epi16(Ng2c_epi16, 8);	  //00706050403020100
-						Ng2c_epi16 = _mm_and_si128(Ng2c_epi16, MaskHi); //00700050003000100
-						Ng2b_epi16 = _mm_and_si128(Ng2d_epi16, MaskHi); //00e000c000a000800
-						Ng2d_epi16 = _mm_srli_epi16(Ng2d_epi16, 8);	  //00f0e0d0c0b0a0908
-						Ng2d_epi16 = _mm_and_si128(Ng2d_epi16, MaskHi); //00f000d000b000900
-						Ng2a_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Ng2a_epi16 = _mm_srli_epi16(Ng2a_epi16,4);
-						Ng2b_epi16 = _mm_packus_epi16(Ng2c_epi16,Ng2d_epi16);
-						Ng2_epi16 = _mm_or_si128(Ng2a_epi16, Ng2b_epi16);
-
-						Nba_epi16 = _mm_and_si128(Nbc_epi16, MaskHi); //00600040002000000
-						Nbc_epi16 = _mm_srli_epi16(Nbc_epi16, 8);	  //00706050403020100
-						Nbc_epi16 = _mm_and_si128(Nbc_epi16, MaskHi); //00700050003000100
-						Nbb_epi16 = _mm_and_si128(Nbd_epi16, MaskHi); //00e000c000a000800
-						Nbd_epi16 = _mm_srli_epi16(Nbd_epi16, 8);	  //00f0e0d0c0b0a0908
-						Nbd_epi16 = _mm_and_si128(Nbd_epi16, MaskHi); //00f000d000b000900
-						Nba_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-						Nba_epi16 = _mm_srli_epi16(Nba_epi16,4);
-						Nbb_epi16 = _mm_packus_epi16(Nbc_epi16,Nbd_epi16);
-						Nb_epi16 = _mm_or_si128(Nba_epi16, Nbb_epi16);
-
-
-						_mm_store_si128(outNR_epi16++, Nr_epi16);
-						_mm_store_si128(outNG1_epi16++, Ng1_epi16);
-						_mm_store_si128(outNG2_epi16++, Ng2_epi16);
-						_mm_store_si128(outNB_epi16++, Nb_epi16);
-					}
-					break;
-
-				case BAYER_FORMAT_BLU_GRN:
-					for(x=0; x<width; x+=32) //B,G1,B,G1... G2,R,G2,R...
-					{
-					/*	int xx;
-						sptr1 = (PIXEL16U *)src1_epi16;
-						sptr2 = (PIXEL16U *)src2_epi16;
-						for(xx=0;xx<32;xx++)
-						{
-							sptr1[xx*2] = (x+xx)<<4;
-							sptr1[xx*2+1] = (x+xx)<<4;
-							sptr2[xx*2] = (x+xx)<<4;
-							sptr2[xx*2+1] = (x+xx)<<4;
-						}*/
-
-						bg_epi16 = _mm_load_si128(src1_epi16++);
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);	 //shift 16-bit to 12-bit
-						g1_epi16 = _mm_srli_epi32(bg_epi16, 16);
-						b_epi16 = _mm_and_si128(bg_epi16, ZeroHi);
-						bg_epi16 = _mm_load_si128(src1_epi16++);
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(bg_epi16, 16);
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(bg_epi16, ZeroHi);
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);
-
-
-						gr_epi16 = _mm_load_si128(src2_epi16++);
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);	 //shift 16-bit to 12-bit
-						r_epi16 = _mm_srli_epi32(gr_epi16, 16);
-						g2_epi16 = _mm_and_si128(gr_epi16, ZeroHi);
-						gr_epi16 = _mm_load_si128(src2_epi16++);
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gr_epi16, 16);
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(gr_epi16, ZeroHi);
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);
-
-
-						Br_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_and_si128(Nra_epi16, MaskHi); //0x00f0
-						Bg1_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_and_si128(Ng1a_epi16, MaskHi); //0x00f0
-						Bg2_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_and_si128(Ng2a_epi16, MaskHi); //0x00f0
-						Bb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_and_si128(Nba_epi16, MaskHi); //0x00f0
-
-
-
-						bg_epi16 = _mm_load_si128(src1_epi16++);
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);	 //shift 16-bit to 12-bit
-						g1_epi16 = _mm_srli_epi32(bg_epi16, 16);
-						b_epi16 = _mm_and_si128(bg_epi16, ZeroHi);
-						bg_epi16 = _mm_load_si128(src1_epi16++);
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(bg_epi16, 16);
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(bg_epi16, ZeroHi);
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);
-
-
-						gr_epi16 = _mm_load_si128(src2_epi16++);
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);	 //shift 16-bit to 12-bit
-						r_epi16 = _mm_srli_epi32(gr_epi16, 16);
-						g2_epi16 = _mm_and_si128(gr_epi16, ZeroHi);
-						gr_epi16 = _mm_load_si128(src2_epi16++);
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gr_epi16, 16);
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(gr_epi16, ZeroHi);
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);
-
-						Brb_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_and_si128(Nrb_epi16, MaskHi); //0x00f0
-						Bg1b_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_and_si128(Ng1b_epi16, MaskHi); //0x00f0
-						Bg2b_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_and_si128(Ng2b_epi16, MaskHi); //0x00f0
-						Bbb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_and_si128(Nbb_epi16, MaskHi); //0x00f0
-
-
-						Br_epi16 = _mm_packus_epi16(Br_epi16, Brb_epi16);
-						Bg1_epi16 = _mm_packus_epi16(Bg1_epi16, Bg1b_epi16);
-						Bg2_epi16 = _mm_packus_epi16(Bg2_epi16, Bg2b_epi16);
-						Bb_epi16 = _mm_packus_epi16(Bb_epi16, Bbb_epi16);
-
-						_mm_store_si128(outBR_epi16++, Br_epi16);
-						_mm_store_si128(outBG1_epi16++, Bg1_epi16);
-						_mm_store_si128(outBG2_epi16++, Bg2_epi16);
-						_mm_store_si128(outBB_epi16++, Bb_epi16);
-
-						Nrc_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Ng1c_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng2c_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Nbc_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-
-
-						bg_epi16 = _mm_load_si128(src1_epi16++);
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);	 //shift 16-bit to 12-bit
-						g1_epi16 = _mm_srli_epi32(bg_epi16, 16);
-						b_epi16 = _mm_and_si128(bg_epi16, ZeroHi);
-						bg_epi16 = _mm_load_si128(src1_epi16++);
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(bg_epi16, 16);
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(bg_epi16, ZeroHi);
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);
-
-
-						gr_epi16 = _mm_load_si128(src2_epi16++);
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);	 //shift 16-bit to 12-bit
-						r_epi16 = _mm_srli_epi32(gr_epi16, 16);
-						g2_epi16 = _mm_and_si128(gr_epi16, ZeroHi);
-						gr_epi16 = _mm_load_si128(src2_epi16++);
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gr_epi16, 16);
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(gr_epi16, ZeroHi);
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);
-
-						Br_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nra_epi16 = _mm_and_si128(Nra_epi16, MaskHi); //0x00f0
-						Bg1_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1a_epi16 = _mm_and_si128(Ng1a_epi16, MaskHi); //0x00f0
-						Bg2_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2a_epi16 = _mm_and_si128(Ng2a_epi16, MaskHi); //0x00f0
-						Bb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nba_epi16 = _mm_and_si128(Nba_epi16, MaskHi); //0x00f0
-
-
-
-						bg_epi16 = _mm_load_si128(src1_epi16++);
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);	 //shift 16-bit to 12-bit
-						g1_epi16 = _mm_srli_epi32(bg_epi16, 16);
-						b_epi16 = _mm_and_si128(bg_epi16, ZeroHi);
-						bg_epi16 = _mm_load_si128(src1_epi16++);
-						bg_epi16 = _mm_srli_epi16(bg_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(bg_epi16, 16);
-						g1_epi16 = _mm_packs_epi32(g1_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(bg_epi16, ZeroHi);
-						b_epi16 = _mm_packs_epi32(b_epi16, t_epi16);
-
-
-						gr_epi16 = _mm_load_si128(src2_epi16++);
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);	 //shift 16-bit to 12-bit
-						r_epi16 = _mm_srli_epi32(gr_epi16, 16);
-						g2_epi16 = _mm_and_si128(gr_epi16, ZeroHi);
-						gr_epi16 = _mm_load_si128(src2_epi16++);
-						gr_epi16 = _mm_srli_epi16(gr_epi16, 4);	 //shift 16-bit to 12-bit
-						t_epi16 = _mm_srli_epi32(gr_epi16, 16);
-						r_epi16 = _mm_packs_epi32(r_epi16, t_epi16);
-						t_epi16 = _mm_and_si128(gr_epi16, ZeroHi);
-						g2_epi16 = _mm_packs_epi32(g2_epi16, t_epi16);
-
-						Brb_epi16 = _mm_srli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_slli_epi16(r_epi16, 4);
-						Nrb_epi16 = _mm_and_si128(Nrb_epi16, MaskHi); //0x00f0
-						Bg1b_epi16 = _mm_srli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_slli_epi16(g1_epi16, 4);
-						Ng1b_epi16 = _mm_and_si128(Ng1b_epi16, MaskHi); //0x00f0
-						Bg2b_epi16 = _mm_srli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_slli_epi16(g2_epi16, 4);
-						Ng2b_epi16 = _mm_and_si128(Ng2b_epi16, MaskHi); //0x00f0
-						Bbb_epi16 = _mm_srli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_slli_epi16(b_epi16, 4);
-						Nbb_epi16 = _mm_and_si128(Nbb_epi16, MaskHi); //0x00f0
-
-
-						Br_epi16 = _mm_packus_epi16(Br_epi16, Brb_epi16);
-						Bg1_epi16 = _mm_packus_epi16(Bg1_epi16, Bg1b_epi16);
-						Bg2_epi16 = _mm_packus_epi16(Bg2_epi16, Bg2b_epi16);
-						Bb_epi16 = _mm_packus_epi16(Bb_epi16, Bbb_epi16);
-
-						_mm_store_si128(outBR_epi16++, Br_epi16);
-						_mm_store_si128(outBG1_epi16++, Bg1_epi16);
-						_mm_store_si128(outBG2_epi16++, Bg2_epi16);
-						_mm_store_si128(outBB_epi16++, Bb_epi16);
-
-						Nrd_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Ng1d_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng2d_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Nbd_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-
-
-						Nra_epi16 = _mm_and_si128(Nrc_epi16, MaskHi); //00600040002000000
-						Nrc_epi16 = _mm_srli_epi16(Nrc_epi16, 8);	  //00706050403020100
-						Nrc_epi16 = _mm_and_si128(Nrc_epi16, MaskHi); //00700050003000100
-						Nrb_epi16 = _mm_and_si128(Nrd_epi16, MaskHi); //00e000c000a000800
-						Nrd_epi16 = _mm_srli_epi16(Nrd_epi16, 8);	  //00f0e0d0c0b0a0908
-						Nrd_epi16 = _mm_and_si128(Nrd_epi16, MaskHi); //00f000d000b000900
-						Nra_epi16 = _mm_packus_epi16(Nra_epi16,Nrb_epi16);
-						Nra_epi16 = _mm_srli_epi16(Nra_epi16,4);
-						Nrb_epi16 = _mm_packus_epi16(Nrc_epi16,Nrd_epi16);
-						Nr_epi16 = _mm_or_si128(Nra_epi16, Nrb_epi16);
-
-						Ng1a_epi16 = _mm_and_si128(Ng1c_epi16, MaskHi); //00600040002000000
-						Ng1c_epi16 = _mm_srli_epi16(Ng1c_epi16, 8);	  //00706050403020100
-						Ng1c_epi16 = _mm_and_si128(Ng1c_epi16, MaskHi); //00700050003000100
-						Ng1b_epi16 = _mm_and_si128(Ng1d_epi16, MaskHi); //00e000c000a000800
-						Ng1d_epi16 = _mm_srli_epi16(Ng1d_epi16, 8);	  //00f0e0d0c0b0a0908
-						Ng1d_epi16 = _mm_and_si128(Ng1d_epi16, MaskHi); //00f000d000b000900
-						Ng1a_epi16 = _mm_packus_epi16(Ng1a_epi16,Ng1b_epi16);
-						Ng1a_epi16 = _mm_srli_epi16(Ng1a_epi16,4);
-						Ng1b_epi16 = _mm_packus_epi16(Ng1c_epi16,Ng1d_epi16);
-						Ng1_epi16 = _mm_or_si128(Ng1a_epi16, Ng1b_epi16);
-
-						Ng2a_epi16 = _mm_and_si128(Ng2c_epi16, MaskHi); //00600040002000000
-						Ng2c_epi16 = _mm_srli_epi16(Ng2c_epi16, 8);	  //00706050403020100
-						Ng2c_epi16 = _mm_and_si128(Ng2c_epi16, MaskHi); //00700050003000100
-						Ng2b_epi16 = _mm_and_si128(Ng2d_epi16, MaskHi); //00e000c000a000800
-						Ng2d_epi16 = _mm_srli_epi16(Ng2d_epi16, 8);	  //00f0e0d0c0b0a0908
-						Ng2d_epi16 = _mm_and_si128(Ng2d_epi16, MaskHi); //00f000d000b000900
-						Ng2a_epi16 = _mm_packus_epi16(Ng2a_epi16,Ng2b_epi16);
-						Ng2a_epi16 = _mm_srli_epi16(Ng2a_epi16,4);
-						Ng2b_epi16 = _mm_packus_epi16(Ng2c_epi16,Ng2d_epi16);
-						Ng2_epi16 = _mm_or_si128(Ng2a_epi16, Ng2b_epi16);
-
-						Nba_epi16 = _mm_and_si128(Nbc_epi16, MaskHi); //00600040002000000
-						Nbc_epi16 = _mm_srli_epi16(Nbc_epi16, 8);	  //00706050403020100
-						Nbc_epi16 = _mm_and_si128(Nbc_epi16, MaskHi); //00700050003000100
-						Nbb_epi16 = _mm_and_si128(Nbd_epi16, MaskHi); //00e000c000a000800
-						Nbd_epi16 = _mm_srli_epi16(Nbd_epi16, 8);	  //00f0e0d0c0b0a0908
-						Nbd_epi16 = _mm_and_si128(Nbd_epi16, MaskHi); //00f000d000b000900
-						Nba_epi16 = _mm_packus_epi16(Nba_epi16,Nbb_epi16);
-						Nba_epi16 = _mm_srli_epi16(Nba_epi16,4);
-						Nbb_epi16 = _mm_packus_epi16(Nbc_epi16,Nbd_epi16);
-						Nb_epi16 = _mm_or_si128(Nba_epi16, Nbb_epi16);
-
-
-						_mm_store_si128(outNR_epi16++, Nr_epi16);
-						_mm_store_si128(outNG1_epi16++, Ng1_epi16);
-						_mm_store_si128(outNG2_epi16++, Ng2_epi16);
-						_mm_store_si128(outNB_epi16++, Nb_epi16);
-					}
-					break;
-			}
-		}
-#else
 		for(x=0; x<width; x+=8) //R,G1,R,G1... G2,B,G2,B...
 		{
+			uint16_t r[8], g1[8], g2[8], b[8];
 			int xx;
 			/*for(xx=0;xx<8;xx++)
 			{
@@ -4512,15 +2356,19 @@ int ConvertBYR4ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t
 				*outNB++ = ((b[xx+1] << 4) & 0xf0) | (b[xx] & 0xf);
 			}
 		}
-#endif
 	}
 
 	return 3 * width * 4 * height / 2;
 }
 
+int ConvertBYR4ToPacked(uint8_t *data, int pitch, int width, int height, uint8_t *buffer, int bayer_format)
+{
+	return g_cfhd_simd.convert_byr4_to_packed(data, pitch, width, height, buffer, bayer_format);
+}
+
 
 // Convert the packed 16-bit BAYER RGB to planes of 16-bit RGBA
-void ConvertBYR3ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+void ConvertBYR3ToFrame16s_scalar(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
 {
 	IMAGE *g_image;
 	IMAGE *rg_diff_image;
@@ -4740,57 +2588,17 @@ void ConvertBYR3ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 		line2b = line2a + (pitch>>3);
 
 		{
-
-			__m128i *line1aptr_epi16 = (__m128i *)line1a;
-			__m128i *line2aptr_epi16 = (__m128i *)line2a;
-			__m128i *line1bptr_epi16 = (__m128i *)line1b;
-			__m128i *line2bptr_epi16 = (__m128i *)line2b;
-			__m128i *gptr_epi16 = (__m128i *)g_row_ptr;
-			__m128i *gdiffptr_epi16 = (__m128i *)gdiff_row_ptr;
-			__m128i *rgptr_epi16 = (__m128i *)rg_row_ptr;
-			__m128i *bgptr_epi16 = (__m128i *)bg_row_ptr;
-
-			__m128i g1_epi16;
-			__m128i g2_epi16;
-			__m128i r_epi16;
-			__m128i b_epi16;
-
-			__m128i g_epi16;
-			__m128i gdiff_epi16;
-			__m128i rg_epi16;
-			__m128i bg_epi16;
-
-			const __m128i rounding_epi16 = _mm_set1_epi16(512);
-
-
-			for(x=0; x<width; x+=8)
+			for (x = 0; x < width; x++)
 			{
-				// Read the first group of 8 16-bit packed 12-bit pixels
-				r_epi16 = _mm_load_si128(line1aptr_epi16++);
-				g1_epi16 = _mm_load_si128(line1bptr_epi16++);
-				g2_epi16 = _mm_load_si128(line2aptr_epi16++);
-				b_epi16 = _mm_load_si128(line2bptr_epi16++);
-
-				g_epi16 = _mm_adds_epi16(g1_epi16,g2_epi16);
-				g_epi16 = _mm_srai_epi16(g_epi16, 1);
-				_mm_store_si128(gptr_epi16++, g_epi16);
-
-				rg_epi16 = _mm_subs_epi16(r_epi16, g_epi16);
-				rg_epi16 = _mm_srai_epi16(rg_epi16, 1);
-				rg_epi16 = _mm_adds_epi16(rg_epi16,rounding_epi16);
-				_mm_store_si128(rgptr_epi16++, rg_epi16);
-
-				bg_epi16 = _mm_subs_epi16(b_epi16, g_epi16);
-				bg_epi16 = _mm_srai_epi16(bg_epi16, 1);
-				bg_epi16 = _mm_adds_epi16(bg_epi16,rounding_epi16);
-				_mm_store_si128(bgptr_epi16++, bg_epi16);
-
-				gdiff_epi16 = _mm_subs_epi16(g1_epi16, g2_epi16);
-				gdiff_epi16 = _mm_adds_epi16(gdiff_epi16,rounding_epi16);
-				gdiff_epi16 = _mm_adds_epi16(gdiff_epi16,rounding_epi16);
-				gdiff_epi16 = _mm_srai_epi16(gdiff_epi16, 1);
-				_mm_store_si128(gdiffptr_epi16++, gdiff_epi16);
-
+				PIXEL r  = line1a[x];
+				PIXEL g1 = line1b[x];
+				PIXEL g2 = line2a[x];
+				PIXEL b  = line2b[x];
+				PIXEL g  = (g1 + g2) >> 1;
+				g_row_ptr[x]     = g;
+				rg_row_ptr[x]    = ((r - g) >> 1) + 512;
+				bg_row_ptr[x]    = ((b - g) >> 1) + 512;
+				gdiff_row_ptr[x] = (g1 - g2 + 1024) >> 1;
 			}
 		}
 
@@ -4833,6 +2641,11 @@ void ConvertBYR3ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buff
 		// Set the pixel type
 		image->pixel_type[0] = PIXEL_TYPE_16S;
 	}
+}
+
+void ConvertBYR3ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer)
+{
+	g_cfhd_simd.convert_byr3_to_frame16s(data, pitch, frame, buffer);
 }
 
 /*!
@@ -5535,137 +3348,13 @@ void ConvertBYR5ToFrame16s(int bayer_format, uint8_t *uncompressed_chunk, int pi
 			outN += srcwidth * 4;
 
 			{
-				__m128i g1_epi16;
-				__m128i g2_epi16;
-				__m128i g3_epi16;
-				__m128i g4_epi16;
-				__m128i B1_epi16;
-				__m128i N1_epi16;
-				__m128i B2_epi16;
-				__m128i N2_epi16;
-				__m128i B3_epi16;
-				__m128i N3_epi16;
-				__m128i B4_epi16;
-				__m128i N4_epi16;
-				__m128i zero = _mm_set1_epi16(0);
-				__m128i MaskUp = _mm_set1_epi16(0xf0f0);
-				__m128i MaskDn = _mm_set1_epi16(0x0f0f);
-
-				__m128i *tmp_epi16 = (__m128i *)tptr;
-				__m128i *outB_epi16 = (__m128i *)outB;
-				__m128i *outN_epi16 = (__m128i *)outN;
-
-
-				for(x=0; x<srcwidth*4; x+=32)
+				for (x = 0; x < srcwidth * 4; x++)
 				{
-					B1_epi16 = _mm_loadu_si128(outB_epi16++);
-					B2_epi16 = _mm_loadu_si128(outB_epi16++);
-					N1_epi16 = _mm_loadu_si128(outN_epi16++);
-
-					N2_epi16 = _mm_and_si128(N1_epi16, MaskDn);
-					N1_epi16 = _mm_and_si128(N1_epi16, MaskUp);
-					N1_epi16 = _mm_srli_epi16(N1_epi16, 4);
-
-					N3_epi16 = _mm_unpacklo_epi8(N2_epi16, N1_epi16);
-					N4_epi16 = _mm_unpackhi_epi8(N2_epi16, N1_epi16);
-
-					g4_epi16 = _mm_unpackhi_epi8 (N4_epi16, zero);
-					g3_epi16 = _mm_unpacklo_epi8 (N4_epi16, zero);
-					g2_epi16 = _mm_unpackhi_epi8 (N3_epi16, zero);
-					g1_epi16 = _mm_unpacklo_epi8 (N3_epi16, zero);
-
-					B4_epi16 = _mm_unpackhi_epi8 (B2_epi16, zero);
-					B3_epi16 = _mm_unpacklo_epi8 (B2_epi16, zero);
-					B2_epi16 = _mm_unpackhi_epi8 (B1_epi16, zero);
-					B1_epi16 = _mm_unpacklo_epi8 (B1_epi16, zero);
-
-					B4_epi16 = _mm_slli_epi16(B4_epi16, 4);
-					B3_epi16 = _mm_slli_epi16(B3_epi16, 4);
-					B2_epi16 = _mm_slli_epi16(B2_epi16, 4);
-					B1_epi16 = _mm_slli_epi16(B1_epi16, 4);
-
-					g1_epi16 = _mm_or_si128(g1_epi16, B1_epi16);
-					g2_epi16 = _mm_or_si128(g2_epi16, B2_epi16);
-					g3_epi16 = _mm_or_si128(g3_epi16, B3_epi16);
-					g4_epi16 = _mm_or_si128(g4_epi16, B4_epi16);
-
-					_mm_store_si128(tmp_epi16++, g1_epi16);
-					_mm_store_si128(tmp_epi16++, g2_epi16);
-					_mm_store_si128(tmp_epi16++, g3_epi16);
-					_mm_store_si128(tmp_epi16++, g4_epi16);
+					tptr[x] = (PIXEL16U)(((uint16_t)outB[x] << 4) | ((outN[x >> 1] >> ((x & 1) << 2)) & 0x0f));
 				}
-
+				if (width == srcwidth)
 				{
-					__m128i *rp_epi16; 
-					__m128i *g1p_epi16;
-					__m128i *g2p_epi16;
-					__m128i *bp_epi16;
-					__m128i *dgg_epi16;
-					__m128i *drg_epi16;
-					__m128i *dbg_epi16;
-					__m128i *ddg_epi16;
-					__m128i mid11bit = _mm_set1_epi16(1<<(13-1));
-
-					dgg_epi16 = (__m128i *)g_row_ptr;
-					drg_epi16 = (__m128i *)rg_row_ptr;
-					dbg_epi16 = (__m128i *)bg_row_ptr;
-					ddg_epi16 = (__m128i *)gdiff_row_ptr;
-
-					switch(bayer_format)
-					{
-					case BAYER_FORMAT_RED_GRN:
-						rp_epi16 = (__m128i *)tptr;
-						g1p_epi16 = (__m128i *)&tptr[width];
-						g2p_epi16 = (__m128i *)&tptr[width*2];
-						bp_epi16 = (__m128i *)&tptr[width*3];
-						break;
-					case BAYER_FORMAT_GRN_RED:
-						g1p_epi16 = (__m128i *)tptr;
-						rp_epi16 = (__m128i *)&tptr[width];
-						bp_epi16 = (__m128i *)&tptr[width*2];
-						g2p_epi16 = (__m128i *)&tptr[width*3];
-						break;
-					case BAYER_FORMAT_GRN_BLU:
-						g1p_epi16 = (__m128i *)tptr;
-						bp_epi16 = (__m128i *)&tptr[width];
-						rp_epi16 = (__m128i *)&tptr[width*2];
-						g2p_epi16 = (__m128i *)&tptr[width*3];
-						break;
-					case BAYER_FORMAT_BLU_GRN:
-						bp_epi16 = (__m128i *)tptr;
-						g1p_epi16 = (__m128i *)&tptr[width];
-						g2p_epi16 = (__m128i *)&tptr[width*2];
-						rp_epi16 = (__m128i *)&tptr[width*3];
-						break;
-					}
-
-
-					for(x=0; x<srcwidth; x+=8)
-					{
-						__m128i r_epi16 = _mm_load_si128(rp_epi16++);
-						__m128i g1_epi16 = _mm_load_si128(g1p_epi16++);
-						__m128i g2_epi16 = _mm_load_si128(g2p_epi16++);
-						__m128i b_epi16 = _mm_load_si128(bp_epi16++);
-						__m128i gg = _mm_adds_epu16(g1_epi16, g2_epi16); //13-bit
-						__m128i dg = _mm_subs_epi16(g1_epi16, g2_epi16); //signed 12-bit
-						__m128i rg;
-						__m128i bg;
-
-						gg = _mm_srai_epi16(gg, 1); //12-bit unsigned
-						rg = _mm_subs_epi16(r_epi16, gg); //13-bit
-						bg = _mm_subs_epi16(b_epi16, gg); //13-bit
-						rg = _mm_adds_epi16(rg, mid11bit); //13-bit unsigned
-						bg = _mm_adds_epi16(bg, mid11bit); //13-bit unsigned
-						dg = _mm_adds_epi16(dg, mid11bit); //13-bit unsigned
-						rg = _mm_srai_epi16(rg, 1); //12-bit unsigned
-						bg = _mm_srai_epi16(bg, 1); //12-bit unsigned
-						dg = _mm_srai_epi16(dg, 1); //12-bit unsigned
-					
-						_mm_store_si128(dgg_epi16++, gg);
-						_mm_store_si128(drg_epi16++, rg);
-						_mm_store_si128(dbg_epi16++, bg);
-						_mm_store_si128(ddg_epi16++, dg);
-					}
+					x = 0;
 
 					for(; x<srcwidth; x++)
 					{
@@ -5802,9 +3491,6 @@ void ConvertRGBA64ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *bu
 		// Start at the leftmost column
 
 		//TODO: Add optimized code
-#if (1 && XMMOPT)
-
-#endif
 
 		// Pointer into the RGB input row
 		PIXEL16U *rgb_ptr = (PIXEL16U *)rgb_row_ptr;
@@ -6027,9 +3713,6 @@ void ConvertRGB48ToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t *buf
 		// Start at the leftmost column
 
 		//TODO: Add optimized code
-#if (1 && XMMOPT)
-
-#endif
 
 		// Pointer into the RGB input row
 		PIXEL16U *rgb_ptr = (PIXEL16U *)rgb_row_ptr;
@@ -6234,9 +3917,6 @@ void ConvertRGBtoRGB48(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer, 
 		int column = 0;
 
 		//TODO: Add optimized code
-#if (1 && XMMOPT)
-
-#endif
 
 		// Pointer into the RGB input row
 		uint8_t *rgb_ptr = (uint8_t *)rgb_row_ptr;
@@ -6348,9 +4028,6 @@ void ConvertRGBAtoRGB48(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer,
 		int row = rowp < display_height ? rowp : display_height-1;
 
 		//TODO: Add optimized code
-#if (1 && XMMOPT)
-
-#endif
 
 		// Pointer into the RGB input row
 		uint8_t *rgb_ptr = (uint8_t *)rgb_row_ptr;
@@ -6475,9 +4152,6 @@ void ConvertRGBAtoRGBA64(uint8_t *data, int pitch, FRAME *frame, uint8_t *buffer
 		int column = 0;
 
 		//TODO: Add optimized code
-#if (1 && XMMOPT)
-
-#endif
 
 		// Pointer into the RGB input row
 		uint8_t *rgb_ptr = (uint8_t *)rgb_row_ptr;
@@ -6662,9 +4336,6 @@ CODEC_ERROR ConvertBGRA64ToFrame_4444_16s(uint8_t *data, int pitch, FRAME *frame
 		int column = 0;
 
 		//TODO: Process each row by calling an optimized subroutine
-#if (1 && XMMOPT)
-
-#endif
 
 		// Pointer into the RGB input row
 		PIXEL16U *rgb_ptr = (PIXEL16U *)rgb_row_ptr;
@@ -6969,9 +4640,6 @@ void ConvertAnyDeep444to422(uint8_t *data, int pitch, FRAME *frame, uint8_t *buf
 		int column = 0;
 
 		//TODO: Add optimized code
-#if (1 && XMMOPT)
-
-#endif
 
 		// Pointer into the RGB input row
 		PIXEL16U *rgb_ptr = (PIXEL16U *)rgb_row_ptr;
@@ -7296,25 +4964,12 @@ void ConvertLowpassRGB444ToRGB48(PIXEL *plane_array[], int pitch_array[],
 	for (row = 0; row < output_height; row++)
 	{
 		PIXEL16U *argb_ptr = argb_row_ptr;
-#if (0 && XMMOPT)
-		int column_step = 16;
-		int post_column = roi.width - (roi.width % column_step);
-		__m64 *r_ptr = (__m64 *)r_row_ptr;
-		__m64 *g_ptr = (__m64 *)g_row_ptr;
-		__m64 *b_ptr = (__m64 *)b_row_ptr;
-		__m64 *argb_ptr = (__m64 *)argb_row_ptr;
-#endif
 		// Start at the leftmost column
 		column = 0;
 
 		// Clear the output row (for debugging)
 		//memset(argb_row_ptr, 0, output_row_size);
 
-#if (0 && XMMOPT)
-
-		// Should have exited the loop at the post processing column
-		assert(column == post_column);
-#endif
 		// Process the rest of the row
 		for(; column < roi.width; column++)
 		{
@@ -7358,7 +5013,7 @@ void ConvertLowpassRGB444ToRGB48(PIXEL *plane_array[], int pitch_array[],
 	}
 }
 
-void ConvertLowpassRGB444ToRGBA64(PIXEL *plane_array[], int pitch_array[],
+void ConvertLowpassRGB444ToRGBA64_scalar(PIXEL *plane_array[], int pitch_array[],
 								  uint8_t *output_buffer, int output_pitch,
 								  ROI roi, bool inverted, int shift)
 {
@@ -7406,25 +5061,12 @@ void ConvertLowpassRGB444ToRGBA64(PIXEL *plane_array[], int pitch_array[],
 	for (row = 0; row < output_height; row++)
 	{
 		PIXEL16U *argb_ptr = argb_row_ptr;
-#if (0 && XMMOPT)
-		int column_step = 16;
-		int post_column = roi.width - (roi.width % column_step);
-		__m64 *r_ptr = (__m64 *)r_row_ptr;
-		__m64 *g_ptr = (__m64 *)g_row_ptr;
-		__m64 *b_ptr = (__m64 *)b_row_ptr;
-		__m64 *argb_ptr = (__m64 *)argb_row_ptr;
-#endif
 		// Start at the leftmost column
 		column = 0;
 
 		// Clear the output row (for debugging)
 		//memset(argb_row_ptr, 0, output_row_size);
 
-#if (0 && XMMOPT)
-
-		// Should have exited the loop at the post processing column
-		assert(column == post_column);
-#endif
 		// Process the rest of the row
 		for(; column < roi.width; column++)
 		{
@@ -7491,7 +5133,12 @@ void ConvertLowpassRGB444ToRGBA64(PIXEL *plane_array[], int pitch_array[],
 	}
 }
 
-void ConvertLowpassRGB444ToB64A(PIXEL *plane_array[], int pitch_array[],
+void ConvertLowpassRGB444ToRGBA64(PIXEL *plane_array[], int pitch_array[], uint8_t *output_buffer, int output_pitch, ROI roi, bool inverted, int shift)
+{
+	g_cfhd_simd.convert_lowpass_rgb444_to_rgba64(plane_array, pitch_array, output_buffer, output_pitch, roi, inverted, shift);
+}
+
+void ConvertLowpassRGB444ToB64A_scalar(PIXEL *plane_array[], int pitch_array[],
 								uint8_t *output_buffer, int output_pitch,
 								ROI roi, bool inverted, int shift, int num_channels)
 {
@@ -7538,26 +5185,12 @@ void ConvertLowpassRGB444ToB64A(PIXEL *plane_array[], int pitch_array[],
 
 	for (row = 0; row < output_height; row++)
 	{
-#if (0 && XMMOPT)
-		int column_step = 16;
-		int post_column = roi.width - (roi.width % column_step);
-		__m64 *r_ptr = (__m64 *)r_row_ptr;
-		__m64 *g_ptr = (__m64 *)g_row_ptr;
-		__m64 *b_ptr = (__m64 *)b_row_ptr;
-		__m64 *a_ptr = (__m64 *)a_row_ptr;
-		__m64 *argb_ptr = (__m64 *)argb_row_ptr;
-#endif
 		// Start at the leftmost column
 		column = 0;
 
 		// Clear the output row (for debugging)
 		//memset(argb_row_ptr, 0, output_row_size);
 
-#if (0 && XMMOPT)
-
-		// Should have exited the loop at the post processing column
-		assert(column == post_column);
-#endif
 		// Process the rest of the row
 		if(num_channels == 4)
 		{
@@ -7657,6 +5290,11 @@ void ConvertLowpassRGB444ToB64A(PIXEL *plane_array[], int pitch_array[],
 		// Advance the row pointer into the output buffer
 		argb_row_ptr += output_pitch;
 	}
+}
+
+void ConvertLowpassRGB444ToB64A(PIXEL *plane_array[], int pitch_array[], uint8_t *output_buffer, int output_pitch, ROI roi, bool inverted, int shift, int num_channels)
+{
+	g_cfhd_simd.convert_lowpass_rgb444_to_b64_a(plane_array, pitch_array, output_buffer, output_pitch, roi, inverted, shift, num_channels);
 }
 
 void ConvertLowpassRGB444ToRGB30(PIXEL *plane_array[], int pitch_array[],
@@ -8030,9 +5668,6 @@ void ConvertYUVAFloatToFrame16s(uint8_t *data, int pitch, FRAME *frame, uint8_t 
 		int column = 0;
 
 		//TODO: Add optimized code
-#if (1 && XMMOPT)
-
-#endif
 
 		// Pointer into the YUVA input row
 		float *yuva_ptr = (float *)yuva_row_ptr;
@@ -8228,9 +5863,6 @@ void ConvertYUVAFloatToFrame_RGB444_16s(uint8_t *data, int pitch, FRAME *frame, 
 		// Start at the leftmost column
 		int column = 0;
 
-#if (1 && XMMOPT)
-		//TODO: Add optimized code
-#endif
 		// Pointer into the YUVA input row
 		float *yuva_ptr = (float *)yuva_row_ptr;
 
@@ -8424,9 +6056,6 @@ void ConvertYUVAFloatToFrame_RGBA4444_16s(uint8_t *data, int pitch, FRAME *frame
 		// Start at the leftmost column
 		int column = 0;
 		
-#if (1 && XMMOPT)
-		//TODO: Add optimized code
-#endif
 		// Pointer into the YUVA input row
 		float *yuva_ptr = (float *)yuva_row_ptr;
 		
@@ -8501,7 +6130,7 @@ void ConvertYUVAFloatToFrame_RGBA4444_16s(uint8_t *data, int pitch, FRAME *frame
 
 
 // Convert the input frame from YUV422 to RGB
-void ConvertLowpass16sToRGBNoIPPFast(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale)
+void ConvertLowpass16sToRGBNoIPPFast_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale)
 {
 	PIXEL *plane[3];
 	int pitch[3];
@@ -9267,235 +6896,7 @@ void ConvertLowpass16sToRGBNoIPPFast(IMAGE *images[], uint8_t *output_buffer, in
 
 		for (row = 0; row < output_height; row++)
 		{
-			int column_step = 16;
-			int post_column = roi.width - (roi.width % column_step);
-			__m128i *Y_ptr = (__m128i *)Y_row;
-			__m128i *U_ptr = (__m128i *)U_row;
-			__m128i *V_ptr = (__m128i *)V_row;
-			__m128i *RGBA_ptr = (__m128i *)RGBA_row;
-
 			column = 0;
-#if 1
-			// Convert the YUV422 frame back into RGB in sets of 2 pixels
-			for(; column < post_column; column += column_step)
-			{
-				__m128i R1, G1, B1;
-				__m128i R2, G2, B2;
-				__m128i R_pi8, G_pi8, B_pi8;
-				__m128i Y, U, V;
-				__m128i Y_pi8, U_pi8, V_pi8;
-				__m128i temp, temp2;
-				__m128i RGBA;
-
-				/***** Load sixteen YCbCr values and eight each U, V value *****/
-
-				// Convert 16-bit signed lowpass pixels into 8-bit unsigned pixels,
-                // packing into three 128-bit SSE vectors (one per channel).
-                // Otto: Yes, I see that the U comes from the V pointer, and the V
-                // comes from the U pointer. I don't know why.
-				temp  = *Y_ptr++;
-                temp2 = *Y_ptr++;
-				temp  = _mm_srai_epi16(temp,  Y_prescale);
-				temp2 = _mm_srai_epi16(temp2, Y_prescale);
-				Y_pi8 = _mm_packus_epi16(temp, temp2);
-
-				temp  = *U_ptr++;
-				temp  = _mm_srai_epi16(temp, V_prescale);
-				V_pi8 = _mm_packus_epi16(temp, _mm_setzero_si128());
-
-				temp  = *V_ptr++;
-				temp  = _mm_srai_epi16(temp, U_prescale);
-				U_pi8 = _mm_packus_epi16(temp, _mm_setzero_si128());
-
-#if STRICT_SATURATE
-				// Perform strict saturation on YUV if required
-				if(saturate)
-				{
-					Y_pi8 = _mm_subs_epu8(Y_pi8, _mm_set1_pi8(16));
-					Y_pi8 = _mm_adds_epu8(Y_pi8, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-					Y_pi8 = _mm_subs_epu8(Y_pi8, _mm_set1_pi8(20));
-
-					U_pi8 = _mm_subs_epu8(U_pi8, _mm_set1_pi8(16));
-					U_pi8 = _mm_adds_epu8(U_pi8, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-					U_pi8 = _mm_subs_epu8(U_pi8, _mm_set1_pi8(15));
-
-					V_pi8 = _mm_subs_epu8(V_pi8, _mm_set1_pi8(16));
-					V_pi8 = _mm_adds_epu8(V_pi8, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-					V_pi8 = _mm_subs_epu8(V_pi8, _mm_set1_pi8(15));
-				}
-#endif
-
-				/***** Calculate the first eight RGB values *****/
-                
-				// Unpack the first eight Y values
-				Y = _mm_unpacklo_epi8(Y_pi8, _mm_setzero_si128());
-
-				// Set the first eight U,V values (duplicating the first four)
-				U = _mm_unpacklo_epi8(U_pi8, _mm_setzero_si128());
-				V = _mm_unpacklo_epi8(V_pi8, _mm_setzero_si128());
-                {
-                    m128i lo, hi;
-                    m128i mask;
-                    mask.u64[0] = ~0ULL;
-                    mask.u64[1] = 0;
-                    lo.m128 = _mm_shufflelo_epi16(U, _MM_SHUFFLE(1, 1, 0, 0));
-                    lo.m128 = _mm_and_si128(lo.m128, mask.m128);
-                    hi.m128 = _mm_shufflelo_epi16(U, _MM_SHUFFLE(3, 3, 2, 2));
-                    hi.m128 = _mm_slli_si128(hi.m128, 8);
-                    U = _mm_or_si128(lo.m128, hi.m128);
-                    
-                    lo.m128 = _mm_shufflelo_epi16(V, _MM_SHUFFLE(1, 1, 0, 0));
-                    lo.m128 = _mm_and_si128(lo.m128, mask.m128);
-                    hi.m128 = _mm_shufflelo_epi16(V, _MM_SHUFFLE(3, 3, 2, 2));
-                    hi.m128 = _mm_slli_si128(hi.m128, 8);
-                    V = _mm_or_si128(lo.m128, hi.m128);
-                }
-
-
-				// Convert YUV to RGB
-                
-//				Y = _mm_slli_pi16(Y, 1);
-//				U = _mm_slli_pi16(U, 1);
-//				V = _mm_slli_pi16(V, 1);
-
-				temp = _mm_set1_epi16( y_offset);
-				Y = _mm_subs_epi16(Y, temp);
-				temp = _mm_set1_epi16(128);
-				U = _mm_subs_epi16(U, temp);
-				V = _mm_subs_epi16(V, temp);
-
-				Y = _mm_slli_epi16(Y, 7);			// This code fix an overflow case where very bright
-				temp = _mm_set1_epi16(ymult);		//pixel with some color produced interim values over 32768
-				Y = _mm_mulhi_epi16(Y, temp);
-				Y = _mm_slli_epi16(Y, 1);
-
-				// Calculate R
-				temp = _mm_set1_epi16(r_vmult);
-				temp = _mm_mullo_epi16(V, temp);
-				temp = _mm_srai_epi16(temp, 1); //7bit to 6
-				R1 = _mm_adds_epi16(Y, temp);
-				R1 = _mm_srai_epi16(R1, 6);
-
-				// Calculate G
-				temp = _mm_set1_epi16(g_vmult);
-				temp = _mm_mullo_epi16(V, temp);
-				temp = _mm_srai_epi16(temp, 2); //8bit to 6
-				G1 = _mm_subs_epi16(Y, temp);
-				temp = _mm_set1_epi16(g_umult);
-				temp = _mm_mullo_epi16(U, temp);
-				temp = _mm_srai_epi16(temp, 2); //8bit to 6
-				G1 = _mm_subs_epi16(G1, temp);
-				G1 = _mm_srai_epi16(G1, 6);
-
-				// Calculate B
-				temp = _mm_set1_epi16(b_umult);
-				temp = _mm_mullo_epi16(U, temp);
-				B1 = _mm_adds_epi16(Y, temp);
-				B1 = _mm_srai_epi16(B1, 6);
-
-
-				/***** Calculate the second eight RGB values *****/
-				
-                // Unpack the second eight Y values
-				Y = _mm_unpackhi_epi8(Y_pi8, _mm_setzero_si128());
-
-				// Unpack the second eight U,V values (duplicating the
-                // second four)
-				U = _mm_unpacklo_epi8(U_pi8, _mm_setzero_si128());
-				V = _mm_unpacklo_epi8(V_pi8, _mm_setzero_si128());
-                {
-                    m128i lo, hi;
-                    m128i mask;
-                    mask.u64[0] = 0;
-                    mask.u64[1] = ~0ULL;
-                    
-                    lo.m128 = _mm_shufflehi_epi16(U, _MM_SHUFFLE(1, 1, 0, 0));
-                    lo.m128 = _mm_srli_si128(lo.m128, 8);
-                    hi.m128 = _mm_shufflehi_epi16(U, _MM_SHUFFLE(3, 3, 2, 2));
-                    hi.m128 = _mm_and_si128(hi.m128, mask.m128);
-                    U = _mm_or_si128(lo.m128, hi.m128);
-                    
-                    lo.m128 = _mm_shufflehi_epi16(V, _MM_SHUFFLE(1, 1, 0, 0));
-                    lo.m128 = _mm_srli_si128(lo.m128, 8);
-                    hi.m128 = _mm_shufflehi_epi16(V, _MM_SHUFFLE(3, 3, 2, 2));
-                    hi.m128 = _mm_and_si128(hi.m128, mask.m128);
-                    V = _mm_or_si128(lo.m128, hi.m128);
-                }
-
-				// Convert YUV to RGB
-                
-//				Y = _mm_slli_pi16(Y, 1);
-//				U = _mm_slli_pi16(U, 1);
-//				V = _mm_slli_pi16(V, 1);
-
-				temp = _mm_set1_epi16( y_offset);
-				Y = _mm_subs_epi16(Y, temp);
-				temp = _mm_set1_epi16(128);
-				U = _mm_subs_epi16(U, temp);
-				V = _mm_subs_epi16(V, temp);
-
-				Y = _mm_slli_epi16(Y, 7);			// This code fix an overflow case where very bright
-				temp = _mm_set1_epi16(ymult);		//pixel with some color produced interim values over 32768
-				Y = _mm_mulhi_epi16(Y, temp);
-				Y = _mm_slli_epi16(Y, 1);
-
-				// Calculate R
-				temp = _mm_set1_epi16(r_vmult);
-				temp = _mm_mullo_epi16(V, temp);
-				temp = _mm_srai_epi16(temp, 1); //7bit to 6
-				R2 = _mm_adds_epi16(Y, temp);
-				R2 = _mm_srai_epi16(R2, 6);
-
-				// Calculate G
-				temp = _mm_set1_epi16(g_vmult);
-				temp = _mm_mullo_epi16(V, temp);
-				temp = _mm_srai_epi16(temp, 2); //8bit to 6
-				G2 = _mm_subs_epi16(Y, temp);
-				temp = _mm_set1_epi16(g_umult);
-				temp = _mm_mullo_epi16(U, temp);
-				temp = _mm_srai_epi16(temp, 2); //8bit to 6
-				G2 = _mm_subs_epi16(G2, temp);
-				G2 = _mm_srai_epi16(G2, 6);
-
-				// Calculate B
-				temp = _mm_set1_epi16(b_umult);
-				temp = _mm_mullo_epi16(U, temp);
-				B2 = _mm_adds_epi16(Y, temp);
-				B2 = _mm_srai_epi16(B2, 6);
-
-
-				// Prepare to store the sixteen RGB values
-				B_pi8 = _mm_packus_epi16(R1, R2);
-				G_pi8 = _mm_packus_epi16(G1, G2);
-				R_pi8 = _mm_packus_epi16(B1, B2);
-
-				temp  = _mm_unpacklo_epi8(R_pi8, G_pi8);
-				temp2 = _mm_unpacklo_epi8(B_pi8, _mm_set1_epi8(RGBA_DEFAULT_ALPHA));
-
-				// Store the first four RGB values
-				RGBA = _mm_unpacklo_epi16(temp, temp2);
-				*RGBA_ptr++ = RGBA;
-
-				// Store the second four RGB values
-				RGBA = _mm_unpackhi_epi16(temp, temp2);
-				*RGBA_ptr++ = RGBA;
-
-				temp = _mm_unpackhi_epi8(R_pi8, G_pi8);
-				temp2 = _mm_unpackhi_epi8(B_pi8, _mm_set1_epi8(RGBA_DEFAULT_ALPHA));
-
-				// Store the third four RGB values
-				RGBA = _mm_unpacklo_epi16(temp, temp2);
-				*RGBA_ptr++ = RGBA;
-
-				// Store the fourth four RGB values
-				RGBA = _mm_unpackhi_epi16(temp, temp2);
-				*RGBA_ptr++ = RGBA;
-
-			}
-
-			// Check that the loop ends at the right position
-			assert(column == post_column);
-#endif
 
 			// Process the rest of the row with 7-bit fixed point arithmetic
 			for(; column < roi.width; column ++) {
@@ -9561,6 +6962,11 @@ void ConvertLowpass16sToRGBNoIPPFast(IMAGE *images[], uint8_t *output_buffer, in
 			RGBA_row += output_pitch;
 		}
 	}
+}
+
+void ConvertLowpass16sToRGBNoIPPFast(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale)
+{
+	g_cfhd_simd.convert_lowpass16s_to_rgb_no_ipp_fast(images, output_buffer, output_width, output_height, output_pitch, format, colorspace, inverted, descale);
 }
 
 // Convert the input frame from YUV422 to RGB
@@ -10043,7 +7449,7 @@ void ConvertLowpass16sYUVtoRGB48(IMAGE *images[], uint8_t *output_buffer, int ou
 
 
 // Convert the input frame from YUV422 to RGB
-void ConvertLowpass16sRGB48ToRGB(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale, int num_channels)
+void ConvertLowpass16sRGB48ToRGB_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale, int num_channels)
 {
 	PIXEL *plane[CODEC_MAX_CHANNELS];
 	int pitch[CODEC_MAX_CHANNELS];
@@ -10247,6 +7653,11 @@ void ConvertLowpass16sRGB48ToRGB(IMAGE *images[], uint8_t *output_buffer, int ou
 	}
 }
 
+void ConvertLowpass16sRGB48ToRGB(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, int colorspace, bool inverted, int descale, int num_channels)
+{
+	g_cfhd_simd.convert_lowpass16s_rgb48_to_rgb(images, output_buffer, output_width, output_height, output_pitch, format, colorspace, inverted, descale, num_channels);
+}
+
 
 
 // Convert the input frame from YUV422 to RGB
@@ -10441,7 +7852,7 @@ void ConvertLowpass16sBayerToRGB48(IMAGE *images[], uint8_t *output_buffer, int 
 }
 
 // Convert the input frame from YUV422 to RGB
-void ConvertLowpass16sRGBA64ToRGBA64(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int descale, int num_channels, int format)
+void ConvertLowpass16sRGBA64ToRGBA64_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int descale, int num_channels, int format)
 {
 	PIXEL *plane[CODEC_MAX_CHANNELS];
 	int pitch[CODEC_MAX_CHANNELS];
@@ -10775,8 +8186,13 @@ void ConvertLowpass16sRGBA64ToRGBA64(IMAGE *images[], uint8_t *output_buffer, in
 	}
 }
 
+void ConvertLowpass16sRGBA64ToRGBA64(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int descale, int num_channels, int format)
+{
+	g_cfhd_simd.convert_lowpass16s_rgba64_to_rgba64(images, output_buffer, output_width, output_height, output_pitch, descale, num_channels, format);
+}
 
-void ConvertLowpass16sToYUV(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
+
+void ConvertLowpass16sToYUV_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
 							int format, bool inverted)
 {
 	IMAGE *y_image = images[0];
@@ -10826,114 +8242,6 @@ void ConvertLowpass16sToYUV(IMAGE *images[], uint8_t *output_buffer, int output_
 			outptr = (uint8_t *)outrow;
 
 #if MMXSUPPORTED //TODO DANREMOVE
-#if (1 && XMMOPT)
-			yuvptr = (__m64 *)outrow;
-
-			for (; column < post_column; column += column_step)
-			{
-				__m64 first_pi16;	// First four signed shorts of color components
-				__m64 second_pi16;	// Second four signed shorts of color components
-
-				__m64 yyyy;		// Eight unsigned bytes of color components
-				__m64 uuuu;
-				__m64 vvvv;
-				__m64 uvuv;
-				__m64 yuyv;		// Interleaved bytes of luma and chroma
-
-				__m64 mask;		// Mask for zero chroma values
-
-				// Adjust the column for YUV 4:2:2 frame format
-				int chroma_column = column/2;
-
-				// Load eight signed shorts of luma
-				first_pi16  = *((__m64 *)&y_row_ptr[column]);
-				second_pi16 = *((__m64 *)&y_row_ptr[column+4]);
-
-				// Convert to eight unsigned bytes of luma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_LUMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA);
-				yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on luma if required
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(16));
-				yyyy = _mm_adds_pu8(yyyy, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(20));
-#endif
-				// Load eight signed shorts of chroma
-				first_pi16  = *((__m64 *)&u_row_ptr[chroma_column]);
-				second_pi16 = *((__m64 *)&u_row_ptr[chroma_column+4]);
-
-				// Convert to eight unsigned bytes of chroma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_CHROMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA);
-				uuuu = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on chroma if required
-				uuuu = _mm_subs_pu8(uuuu, _mm_set1_pi8(16));
-				uuuu = _mm_adds_pu8(uuuu, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				uuuu = _mm_subs_pu8(uuuu, _mm_set1_pi8(15));
-#endif
-				// Load eight signed shorts of luma
-				first_pi16  = *((__m64 *)&v_row_ptr[chroma_column]);
-				second_pi16 = *((__m64 *)&v_row_ptr[chroma_column+4]);
-
-				// Convert to eight unsigned bytes of chroma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_CHROMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA);
-				vvvv = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on chroma if required
-				vvvv = _mm_subs_pu8(vvvv, _mm_set1_pi8(16));
-				vvvv = _mm_adds_pu8(vvvv, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				vvvv = _mm_subs_pu8(vvvv, _mm_set1_pi8(15));
-#endif
-				// Pack eight bytes of luma with alternating bytes of chroma
-
-				uvuv = _mm_unpacklo_pi8(vvvv, uuuu);	// Interleave first four chroma
-				yuyv = _mm_unpacklo_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the first four yuyv pairs
-
-				yuyv = _mm_unpackhi_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the second four yuyv pairs
-
-				// Interleave eight more luma values with the remaining chroma
-
-				// Load the next eight signed shorts of luma
-				first_pi16  = *((__m64 *)&y_row_ptr[column+8]);
-				second_pi16 = *((__m64 *)&y_row_ptr[column+12]);
-
-				// Convert to eight unsigned bytes of luma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_LUMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA);
-				yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on luma if required
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(16));
-				yyyy = _mm_adds_pu8(yyyy, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(20));
-#endif
-				uvuv = _mm_unpackhi_pi8(vvvv, uuuu);	// Interleave second four chroma
-				yuyv = _mm_unpacklo_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the third four yuyv pairs
-
-				yuyv = _mm_unpackhi_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the fourth four yuyv pairs
-
-				// Done interleaving eight bytes of each chroma channel with sixteen luma
-			}
-
-			//_mm_empty();
-
-			// Should have exited the loop at the post processing column
-			assert(column == post_column);
-
-			// Get the byte pointer to the rest of the row
-			outptr = (uint8_t *)yuvptr;
-#endif
 #endif
 
 			// Process the rest of the row
@@ -11141,9 +8449,14 @@ void ConvertLowpass16sToYUV(IMAGE *images[], uint8_t *output_buffer, int output_
 	else assert(0);		// Only support YUYV and UYVY formats
 }
 
+void ConvertLowpass16sToYUV(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted)
+{
+	g_cfhd_simd.convert_lowpass16s_to_yuv(images, output_buffer, output_width, output_height, output_pitch, format, inverted);
+}
+
 
 //TODO DAN04262004 make the routine XMM
-void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
+void ConvertLowpass16sToYUV64_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
 							  int format, bool inverted, int precision)
 {
 	IMAGE *y_image = images[0];
@@ -11168,13 +8481,6 @@ void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int outpu
 	PIXEL *outptr;
 	int row, column;
 
-	// Definitions for optimization
-	//const int column_step = 2 * sizeof(__m64);
-	__m64 *yuvptr;
-
-	// Column at which post processing must begin
-	//int post_column = width - (width % column_step);
-
 	// The output pitch should be a positive number before inversion
 	assert(output_pitch > 0);
 
@@ -11188,116 +8494,8 @@ void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int outpu
 	{
 		for (row = 0; row < height; row++)
 		{
-			yuvptr = (__m64 *)outrow;
 			column = 0;
-
-#if (0 && XMMOPT)
-
-			for (; column < post_column; column += column_step)
-			{
-				__m64 first_pi16;	// First four signed shorts of color components
-				__m64 second_pi16;	// Second four signed shorts of color components
-
-				__m64 yyyy;		// Eight unsigned bytes of color components
-				__m64 uuuu;
-				__m64 vvvv;
-				__m64 uvuv;
-				__m64 yuyv;		// Interleaved bytes of luma and chroma
-
-				__m64 mask;		// Mask for zero chroma values
-
-				// Adjust the column for YUV 4:2:2 frame format
-				int chroma_column = column/2;
-
-				// Load eight signed shorts of luma
-				first_pi16  = *((__m64 *)&y_row_ptr[column]);
-				second_pi16 = *((__m64 *)&y_row_ptr[column+4]);
-
-				// Convert to eight unsigned bytes of luma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_LUMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA);
-				yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on luma if required
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(16));
-				yyyy = _mm_adds_pu8(yyyy, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(20));
-#endif
-				// Load eight signed shorts of chroma
-				first_pi16  = *((__m64 *)&u_row_ptr[chroma_column]);
-				second_pi16 = *((__m64 *)&u_row_ptr[chroma_column+4]);
-
-				// Convert to eight unsigned bytes of chroma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_CHROMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA);
-				uuuu = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on chroma if required
-				uuuu = _mm_subs_pu8(uuuu, _mm_set1_pi8(16));
-				uuuu = _mm_adds_pu8(uuuu, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				uuuu = _mm_subs_pu8(uuuu, _mm_set1_pi8(15));
-#endif
-				// Load eight signed shorts of luma
-				first_pi16  = *((__m64 *)&v_row_ptr[chroma_column]);
-				second_pi16 = *((__m64 *)&v_row_ptr[chroma_column+4]);
-
-				// Convert to eight unsigned bytes of chroma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_CHROMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA);
-				vvvv = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on chroma if required
-				vvvv = _mm_subs_pu8(vvvv, _mm_set1_pi8(16));
-				vvvv = _mm_adds_pu8(vvvv, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				vvvv = _mm_subs_pu8(vvvv, _mm_set1_pi8(15));
-#endif
-				// Pack eight bytes of luma with alternating bytes of chroma
-
-				uvuv = _mm_unpacklo_pi8(vvvv, uuuu);	// Interleave first four chroma
-				yuyv = _mm_unpacklo_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the first four yuyv pairs
-
-				yuyv = _mm_unpackhi_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the second four yuyv pairs
-
-				// Interleave eight more luma values with the remaining chroma
-
-				// Load the next eight signed shorts of luma
-				first_pi16  = *((__m64 *)&y_row_ptr[column+8]);
-				second_pi16 = *((__m64 *)&y_row_ptr[column+12]);
-
-				// Convert to eight unsigned bytes of luma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_LUMA);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA);
-				yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on luma if required
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(16));
-				yyyy = _mm_adds_pu8(yyyy, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-				yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(20));
-#endif
-				uvuv = _mm_unpackhi_pi8(vvvv, uuuu);	// Interleave second four chroma
-				yuyv = _mm_unpacklo_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the third four yuyv pairs
-
-				yuyv = _mm_unpackhi_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the fourth four yuyv pairs
-
-				// Done interleaving eight bytes of each chroma channel with sixteen luma
-			}
-
-			//_mm_empty();
-
-			// Should have exited the loop at the post processing column
-			assert(column == post_column);
-#endif
-#if 1
-			// Get the byte pointer to the rest of the row
-			outptr = (PIXEL *)yuvptr;
+			outptr = outrow;
 
 
 			if(precision == 13) // weird mode
@@ -11450,7 +8648,6 @@ void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int outpu
 
 			// Should have exited the loop just after the last column
 			assert(column == width);
-#endif
 #if 1
 			// Check that the output width is valid
 			assert(output_width >= width);
@@ -11485,10 +8682,15 @@ void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int outpu
 	else assert(0);		// Only support YUYV and UYVY formats
 }
 
+void ConvertLowpass16sToYUV64(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted, int precision)
+{
+	g_cfhd_simd.convert_lowpass16s_to_yuv64(images, output_buffer, output_width, output_height, output_pitch, format, inverted, precision);
+}
+
 
 //#if BUILD_PROSPECT
 // Convert the lowpass band to rows of unpacked 16-bit YUV
-void ConvertLowpass16sToYR16(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
+void ConvertLowpass16sToYR16_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch,
 							 int format, bool inverted, int precision)
 {
 	IMAGE *y_image = images[0];
@@ -11543,73 +8745,6 @@ void ConvertLowpass16sToYR16(IMAGE *images[], uint8_t *output_buffer, int output
 
 			int column = 0;
 #if MMXSUPPORTED //TODO DANREMOVE
-#if (1 && XMMOPT)
-
-			for (; column < post_column; column += column_step)
-			{
-				__m64 y1_pi16;	// Two groups of four luma
-				__m64 y2_pi16;
-				__m64 u1_pi16;	// Two groups of four chroma
-				__m64 v1_pi16;
-
-				// Adjust the column for 4:2:2 chroma sampling
-				int chroma_column = column/2;
-
-				const int scale_shift = ((precision == CODEC_PRECISION_10BIT) ? 4 : 6);
-
-				// Load eight luma values
-				y1_pi16 = *((__m64 *)&y_input_ptr[column]);
-				y2_pi16 = *((__m64 *)&y_input_ptr[column+4]);
-
-				// Scale the luma values
-				y1_pi16 = _mm_slli_pi16(y1_pi16, scale_shift);
-				y2_pi16 = _mm_slli_pi16(y2_pi16, scale_shift);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on luma if required
-				y1_pi16 = _mm_subs_pu16(y1_pi16, _mm_set1_pi16(16));
-				y1_pi16 = _mm_adds_pu16(y1_pi16, _mm_set1_pi16(36));	// 36 = 16 + 20 = 16 + (255-235)
-				y1_pi16 = _mm_subs_pu16(y1_pi16, _mm_set1_pi8(20));
-
-				y2_pi16 = _mm_subs_pu16(y2_pi16, _mm_set1_pi16(16));
-				y2_pi16 = _mm_adds_pu16(y2_pi16, _mm_set1_pi16(36));	// 36 = 16 + 20 = 16 + (255-235)
-				y2_pi16 = _mm_subs_pu16(y2_pi16, _mm_set1_pi8(20));
-#endif
-				// Load four u chroma values
-				u1_pi16  = *((__m64 *)&u_input_ptr[chroma_column]);
-
-				// Scale the u chroma values
-				u1_pi16  = _mm_slli_pi16(u1_pi16,  scale_shift);
-
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on chroma if required
-				u1_pi16 = _mm_subs_pu8(u1_pi16, _mm_set1_pi8(16));
-				u1_pi16 = _mm_adds_pu8(u1_pi16, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				u1_pi16 = _mm_subs_pu8(u1_pi16, _mm_set1_pi8(15));
-#endif
-				// Load four v chroma values
-				v1_pi16  = *((__m64 *)&v_input_ptr[chroma_column]);
-
-				// Scale the v chroma values
-				v1_pi16  = _mm_slli_pi16(v1_pi16,  scale_shift);
-#if (0 && STRICT_SATURATE)
-				// Perform strict saturation on chroma if required
-				v1_pi16 = _mm_subs_pu8(v1_pi16, _mm_set1_pi8(16));
-				v1_pi16 = _mm_adds_pu8(v1_pi16, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				v1_pi16 = _mm_subs_pu8(v1_pi16, _mm_set1_pi8(15));
-#endif
-				// Store the scaled luma and chroma values
-				*((__m64 *)&y_output_ptr[column  ]) = y1_pi16;
-				*((__m64 *)&y_output_ptr[column+4]) = y2_pi16;
-				*((__m64 *)&u_output_ptr[column/2]) = u1_pi16;
-				*((__m64 *)&v_output_ptr[column/2]) = v1_pi16;
-			}
-
-			//_mm_empty();
-
-			// Should have exited the loop at the post processing column
-			assert(column == post_column);
-#endif
 #endif
 
 			if (precision == CODEC_PRECISION_10BIT)
@@ -11722,6 +8857,11 @@ void ConvertLowpass16sToYR16(IMAGE *images[], uint8_t *output_buffer, int output
 		assert(0);		// Only support YR16 format
 	}
 }
+
+void ConvertLowpass16sToYR16(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted, int precision)
+{
+	g_cfhd_simd.convert_lowpass16s_to_yr16(images, output_buffer, output_width, output_height, output_pitch, format, inverted, precision);
+}
 //#endif
 
 
@@ -11739,7 +8879,7 @@ void ConvertLowpass16sToYR16(IMAGE *images[], uint8_t *output_buffer, int output
 #define PRESCALE_CHROMA10	5
 #endif
 
-void ConvertLowpass16s10bitToYUV(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height,
+void ConvertLowpass16s10bitToYUV_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height,
 								 int32_t output_pitch, int format, bool inverted, int lineskip)
 {
 	IMAGE *y_image = images[0];
@@ -11790,141 +8930,6 @@ void ConvertLowpass16s10bitToYUV(IMAGE *images[], uint8_t *output_buffer, int ou
 			outptr = outrow;
 
 #if MMXSUPPORTED //TODO DANREMOVE
-#if (1 && XMMOPT)
-			{
-				__m64 ditherY_pi16;
-				__m64 ditherC_pi16;
-				yuvptr = (__m64 *)outrow;
-				if (row & 1)
-				{
-					// Set the dithering values for an odd row
-					ditherY_pi16 = _mm_set_pi16(14, 2, 14, 2);
-				}
-				else
-				{
-					// Set the dithering values for an even row
-					ditherY_pi16 = _mm_set_pi16(6, 10, 6, 10);
-				}
-
-				ditherC_pi16 = _mm_slli_pi16(ditherY_pi16, 1);
-
-				for (; column < post_column; column += column_step)
-				{
-					__m64 first_pi16;	// First four signed shorts of color components
-					__m64 second_pi16;	// Second four signed shorts of color components
-
-					__m64 yyyy;		// Eight unsigned bytes of color components
-					__m64 uuuu;
-					__m64 vvvv;
-					__m64 uvuv;
-					__m64 yuyv;		// Interleaved bytes of luma and chroma
-
-					__m64 mask;		// Mask for zero chroma values
-
-					// Adjust the column for YUV 4:2:2 frame format
-					int chroma_column = column / 2;
-
-					// Load eight signed shorts of luma
-					first_pi16 = *((__m64 *)&y_row_ptr[column]);
-					second_pi16 = *((__m64 *)&y_row_ptr[column + 4]);
-
-					// Convert to eight unsigned bytes of luma
-					first_pi16 = _mm_adds_pi16(first_pi16, ditherY_pi16);
-					first_pi16 = _mm_srai_pi16(first_pi16, PRESCALE_LUMA10);
-					second_pi16 = _mm_adds_pi16(second_pi16, ditherY_pi16);
-					second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA10);
-					yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-					// Perform strict saturation on luma if required
-					yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(16));
-					yyyy = _mm_adds_pu8(yyyy, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-					yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(20));
-#endif
-					// Load eight signed shorts of chroma
-					first_pi16 = *((__m64 *)&u_row_ptr[chroma_column]);
-					second_pi16 = *((__m64 *)&u_row_ptr[chroma_column + 4]);
-
-					// Convert to eight unsigned bytes of chroma
-					first_pi16 = _mm_adds_pi16(first_pi16, ditherC_pi16);
-					first_pi16 = _mm_srai_pi16(first_pi16, PRESCALE_CHROMA10);
-					second_pi16 = _mm_adds_pi16(second_pi16, ditherC_pi16);
-					second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA10);
-					uuuu = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-					// Perform strict saturation on chroma if required
-					uuuu = _mm_subs_pu8(uuuu, _mm_set1_pi8(16));
-					uuuu = _mm_adds_pu8(uuuu, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-					uuuu = _mm_subs_pu8(uuuu, _mm_set1_pi8(15));
-#endif
-					// Load eight signed shorts of chroma
-					first_pi16 = *((__m64 *)&v_row_ptr[chroma_column]);
-					second_pi16 = *((__m64 *)&v_row_ptr[chroma_column + 4]);
-
-					// Convert to eight unsigned bytes of chroma
-					first_pi16 = _mm_adds_pi16(first_pi16, ditherC_pi16);
-					first_pi16 = _mm_srai_pi16(first_pi16, PRESCALE_CHROMA10);
-					second_pi16 = _mm_adds_pi16(second_pi16, ditherC_pi16);
-					second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA10);
-					vvvv = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-					// Perform strict saturation on chroma if required
-					vvvv = _mm_subs_pu8(vvvv, _mm_set1_pi8(16));
-					vvvv = _mm_adds_pu8(vvvv, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-					vvvv = _mm_subs_pu8(vvvv, _mm_set1_pi8(15));
-#endif
-					// Pack eight bytes of luma with alternating bytes of chroma
-
-					uvuv = _mm_unpacklo_pi8(vvvv, uuuu);	// Interleave first four chroma
-					//uvuv = _mm_set1_pi8(128);
-
-					yuyv = _mm_unpacklo_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-					_mm_stream_pi(yuvptr++, yuyv);			// Store the first four yuyv pairs
-
-					yuyv = _mm_unpackhi_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-					_mm_stream_pi(yuvptr++, yuyv);			// Store the second four yuyv pairs
-
-					// Interleave eight more luma values with the remaining chroma
-
-					// Load the next eight signed shorts of luma
-					first_pi16 = *((__m64 *)&y_row_ptr[column + 8]);
-					second_pi16 = *((__m64 *)&y_row_ptr[column + 12]);
-
-					// Convert to eight unsigned bytes of luma
-					first_pi16 = _mm_adds_pi16(first_pi16, ditherY_pi16);
-					first_pi16 = _mm_srai_pi16(first_pi16, PRESCALE_LUMA10);
-					second_pi16 = _mm_adds_pi16(second_pi16, ditherY_pi16);
-					second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA10);
-					yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-#if (0 && STRICT_SATURATE)
-					// Perform strict saturation on luma if required
-					yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(16));
-					yyyy = _mm_adds_pu8(yyyy, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-					yyyy = _mm_subs_pu8(yyyy, _mm_set1_pi8(20));
-#endif
-					uvuv = _mm_unpackhi_pi8(vvvv, uuuu);	// Interleave second four chroma
-					//uvuv = _mm_set1_pi8(128);
-
-					yuyv = _mm_unpacklo_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-					_mm_stream_pi(yuvptr++, yuyv);			// Store the third four yuyv pairs
-
-					yuyv = _mm_unpackhi_pi8(yyyy, uvuv);	// Interleave the luma and chroma
-					_mm_stream_pi(yuvptr++, yuyv);			// Store the fourth four yuyv pairs
-
-					// Done interleaving eight bytes of each chroma channel with sixteen luma
-				}
-
-				//_mm_empty();
-
-				// Should have exited the loop at the post processing column
-				assert(column == post_column);
-			}
-			// Get the byte pointer to the rest of the row
-			outptr = (uint8_t *)yuvptr;
-#endif
 #endif
 
 			// Process the rest of the row
@@ -11991,89 +8996,6 @@ void ConvertLowpass16s10bitToYUV(IMAGE *images[], uint8_t *output_buffer, int ou
 			outptr = outrow;
 
 #if MMXSUPPORTED //TODO DANREMOVE
-#if (1 && XMMOPT)
-			yuvptr = (__m64 *)outrow;
-			for (; column < post_column; column += column_step)
-			{
-				__m64 first_pi16;	// First four signed shorts of color components
-				__m64 second_pi16;	// Second four signed shorts of color components
-
-				__m64 yyyy;		// Eight unsigned bytes of color components
-				__m64 uuuu;
-				__m64 vvvv;
-				__m64 uvuv;
-				__m64 yuyv;		// Interleaved bytes of luma and chroma
-
-				__m64 mask;		// Mask for zero chroma values
-
-				// Adjust the column for YUV 4:2:2 frame format
-				int chroma_column = column/2;
-
-				// Load eight signed shorts of luma
-				first_pi16  = *((__m64 *)&y_row_ptr[column]);
-				second_pi16 = *((__m64 *)&y_row_ptr[column+4]);
-
-				// Convert to eight unsigned bytes of luma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_LUMA10);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA10);
-				yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-				// Load eight signed shorts of chroma
-				first_pi16  = *((__m64 *)&u_row_ptr[chroma_column]);
-				second_pi16 = *((__m64 *)&u_row_ptr[chroma_column+4]);
-
-				// Convert to eight unsigned bytes of chroma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_CHROMA10);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA10);
-				uuuu = _mm_packs_pu16(first_pi16, second_pi16);
-
-				// Load eight signed shorts of luma
-				first_pi16  = *((__m64 *)&v_row_ptr[chroma_column]);
-				second_pi16 = *((__m64 *)&v_row_ptr[chroma_column+4]);
-
-				// Convert to eight unsigned bytes of chroma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_CHROMA10);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_CHROMA10);
-				vvvv = _mm_packs_pu16(first_pi16, second_pi16);
-
-				// Pack eight bytes of luma with alternating bytes of chroma
-
-				uvuv = _mm_unpacklo_pi8(vvvv, uuuu);	// Interleave first four chroma
-				yuyv = _mm_unpacklo_pi8(uvuv, yyyy);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the first four yuyv pairs
-
-				yuyv = _mm_unpackhi_pi8(uvuv, yyyy);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the second four yuyv pairs
-
-				// Interleave eight more luma values with the remaining chroma
-
-				// Load the next eight signed shorts of luma
-				first_pi16  = *((__m64 *)&y_row_ptr[column+8]);
-				second_pi16 = *((__m64 *)&y_row_ptr[column+12]);
-
-				// Convert to eight unsigned bytes of luma
-				first_pi16  = _mm_srai_pi16(first_pi16,  PRESCALE_LUMA10);
-				second_pi16 = _mm_srai_pi16(second_pi16, PRESCALE_LUMA10);
-				yyyy = _mm_packs_pu16(first_pi16, second_pi16);
-
-				uvuv = _mm_unpackhi_pi8(vvvv, uuuu);	// Interleave second four chroma
-				yuyv = _mm_unpacklo_pi8(uvuv, yyyy);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the third four yuyv pairs
-
-				yuyv = _mm_unpackhi_pi8(uvuv, yyyy);	// Interleave the luma and chroma
-				_mm_stream_pi(yuvptr++, yuyv);			// Store the fourth four yuyv pairs
-
-				// Done interleaving eight bytes of each chroma channel with sixteen luma
-			}
-
-			//_mm_empty();
-
-			// Should have exited the loop at the post processing column
-			assert(column == post_column);
-
-			// Get the byte pointer to the rest of the row
-			outptr = (uint8_t *)yuvptr;
-#endif
 #endif
 
 			// Process the rest of the row
@@ -12134,9 +9056,14 @@ void ConvertLowpass16s10bitToYUV(IMAGE *images[], uint8_t *output_buffer, int ou
 	else assert(0);		// Only support YUYV and UYVY formats
 }
 
+void ConvertLowpass16s10bitToYUV(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted, int lineskip)
+{
+	g_cfhd_simd.convert_lowpass16s10bit_to_yuv(images, output_buffer, output_width, output_height, output_pitch, format, inverted, lineskip);
+}
+
 
 //#if BUILD_PROSPECT
-void ConvertLowpass16s10bitToV210(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height,
+void ConvertLowpass16s10bitToV210_scalar(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height,
 								  int32_t output_pitch, int format, bool inverted)
 {
 	// Note: This routine swaps the chroma values
@@ -12158,13 +9085,6 @@ void ConvertLowpass16s10bitToV210(IMAGE *images[], uint8_t *output_buffer, int o
 
 	const int v210_column_step = 6;
 
-#if (0 && XMMOPT)
-	// Process four bytes each of luma and chroma per loop iteration
-	const int column_step = 16;
-
-	// Column at which post processing must begin
-	int post_column = width - (width % column_step);
-#endif
 
 	int row;
 
@@ -12293,6 +9213,11 @@ void ConvertLowpass16s10bitToV210(IMAGE *images[], uint8_t *output_buffer, int o
 		////_mm_empty();		// Clear the mmx register state
 	}
 	else assert(0);		// Only support V210 format
+}
+
+void ConvertLowpass16s10bitToV210(IMAGE *images[], uint8_t *output_buffer, int output_width, int output_height, int32_t output_pitch, int format, bool inverted)
+{
+	g_cfhd_simd.convert_lowpass16s10bit_to_v210(images, output_buffer, output_width, output_height, output_pitch, format, inverted);
 }
 //#endif
 
@@ -12542,285 +9467,6 @@ void ConvertQuickTimeBGRAToFrame16s(uint8_t *bgra, int pitch, FRAME *frame, uint
 			PIXEL8U *B_ptr = B_row;
 
 
-#if (1 && XMMOPT)
-
-			int column_step = 16;
-			int post_column = roi.width - (roi.width % column_step);
-
-			__m64 *Y_ptr = (__m64 *)Y_row;
-			__m64 *U_ptr = (__m64 *)U_row;
-			__m64 *V_ptr = (__m64 *)V_row;
-			__m64 limiter = _mm_set1_pi16(0x7fff - 0x3ff); // chroma range 0 to 1023
-			__m64 rounding16 = _mm_set1_pi16(1 << (shift-1));
-			__m64 chromaoffset = _mm_set1_pi16(512);
-			__m64 lumaoffset = _mm_set1_pi16(Y_offset);
-
-			// Convert to YUYV in sets of 2 pixels
-			for(; column < post_column; column += column_step)
-			{
-				__m64 R, G, B;
-				__m64 R2, G2, B2;
-				__m64 Y1, U1, V1;
-				__m64 Y2, U2, V2;
-				__m64 temp;
-
-				/***** Calculate the first eight Y values *****/
-
-				/***** Load the first four sets of RGB values ****/
-
-				B = _mm_set_pi16(R_ptr[12], R_ptr[8], R_ptr[4], R_ptr[0]);
-				G = _mm_set_pi16(G_ptr[12], G_ptr[8], G_ptr[4], G_ptr[0]);
-				R = _mm_set_pi16(B_ptr[12], B_ptr[8], B_ptr[4], B_ptr[0]);
-
-				// Compute Y
-				temp = _mm_set1_pi16(y_rmult);
-				Y1 = _mm_mullo_pi16(temp, R);
-				temp = _mm_set1_pi16(y_bmult);
-				temp = _mm_mullo_pi16(temp, B);
-				Y1 = _mm_adds_pu16(Y1, temp);
-				temp = _mm_set1_pi16(y_gmult); // As this is greater than 127, we need to shift off the result
-				temp = _mm_mullo_pi16(temp, G);
-
-				Y1 = _mm_adds_pu16(Y1, temp);
-				Y1 = _mm_adds_pu16(Y1, rounding16);
-				Y1 = _mm_srli_pi16(Y1, shift);
-				Y1 = _mm_add_pi16(Y1, lumaoffset);
-				Y1 = _mm_srai_pi16(Y1, precisionshift);
-
-				/***** Load the second four sets of RGB values ****/
-
-				B = _mm_set_pi16(R_ptr[28], R_ptr[24], R_ptr[20], R_ptr[16]);
-				G = _mm_set_pi16(G_ptr[28], G_ptr[24], G_ptr[20], G_ptr[16]);
-				R = _mm_set_pi16(B_ptr[28], B_ptr[24], B_ptr[20], B_ptr[16]);
-
-
-			// Compute Y
-				temp = _mm_set1_pi16(y_rmult);
-				Y2 = _mm_mullo_pi16(temp, R);
-				temp = _mm_set1_pi16(y_bmult);
-				temp = _mm_mullo_pi16(temp, B);
-				Y2 = _mm_adds_pu16(Y2, temp);
-				temp = _mm_set1_pi16(y_gmult); // As this is greater than 127, we need to shift off the result
-				temp = _mm_mullo_pi16(temp, G);
-				Y2 = _mm_adds_pu16(Y2, temp);
-				Y2 = _mm_adds_pu16(Y2, rounding16);
-				Y2 = _mm_srli_pi16(Y2, shift);
-				Y2 = _mm_add_pi16(Y2, lumaoffset);
-				Y2 = _mm_srai_pi16(Y2, precisionshift);
-
-
-//#if BUILD_PROSPECT//10-bit for everyone
-				*Y_ptr++ = Y1;
-				*Y_ptr++ = Y2;
-//#else
-				// Store the Y value
-//				temp = _mm_packs_pu16(Y1, Y2);
-//				*Y_ptr++ = temp;
-//#endif
-
-				/***** Calculate the first four Cb and Cr values *****/
-
-				// Load four RGB for Cb and Cr
-				B = _mm_set_pi16(R_ptr[24], R_ptr[16], R_ptr[8], R_ptr[0]);
-				G = _mm_set_pi16(G_ptr[24], G_ptr[16], G_ptr[8], G_ptr[0]);
-				R = _mm_set_pi16(B_ptr[24], B_ptr[16], B_ptr[8], B_ptr[0]);
-
-				B2 = _mm_set_pi16(R_ptr[28], R_ptr[20], R_ptr[12], R_ptr[4]);
-				G2 = _mm_set_pi16(G_ptr[28], G_ptr[20], G_ptr[12], G_ptr[4]);
-				R2 = _mm_set_pi16(B_ptr[28], B_ptr[20], B_ptr[12], B_ptr[4]);
-
-				B = _mm_add_pi16(B, B2);
-				G = _mm_add_pi16(G, G2);
-				R = _mm_add_pi16(R, R2);
-
-				B = _mm_srli_pi16(B, 1);
-				G = _mm_srli_pi16(G, 1);
-				R = _mm_srli_pi16(R, 1);
-
-				// Compute Cb
-				U1 = _mm_set1_pi16(0);
-				temp = _mm_set1_pi16(u_rmult);
-				temp = _mm_mullo_pi16(temp, R);
-				U1 = _mm_sub_pi16(U1, temp);
-				temp = _mm_set1_pi16(u_gmult);
-				temp = _mm_mullo_pi16(temp, G);
-				U1 = _mm_subs_pi16(U1, temp);  // Added this saturation of case where R and G are 255
-				temp = _mm_set1_pi16(u_bmult); // As this is sometimes greater than 127, we need to shift off the result
-				temp = _mm_mullo_pi16(temp, B);
-				temp = _mm_adds_pu16(temp, _mm_set1_pi16(0x8000)); // u_bmult * 255 can overflow, this saturates that overflow
-				temp = _mm_subs_pu16(temp, _mm_set1_pi16(0x8000));
-				U1 = _mm_adds_pi16(U1, temp);
-				U1 = _mm_adds_pi16(U1, rounding16);
-				U1 = _mm_srai_pi16(U1, shift);
-				U1 = _mm_add_pi16(U1, chromaoffset);
-				U1 = _mm_adds_pi16(U1, limiter);
-				U1 = _mm_subs_pu16(U1, limiter);
-				U1 = _mm_srai_pi16(U1, precisionshift);
-
-				// Compute Cr
-				V1 = _mm_set1_pi16(0);
-				temp = _mm_set1_pi16(v_gmult);
-				temp = _mm_mullo_pi16(temp, G);
-				V1 = _mm_sub_pi16(V1, temp);
-				temp = _mm_set1_pi16(v_bmult);
-				temp = _mm_mullo_pi16(temp, B);
-				V1 = _mm_subs_pi16(V1, temp);// Added this saturation of case where R and G are 255
-				temp = _mm_set1_pi16(v_rmult); // As this is sometimes greater than 127, we need to shift off the result
-				temp = _mm_mullo_pi16(temp, R);
-				temp = _mm_adds_pu16(temp, _mm_set1_pi16(0x8000));// v_rmult * 255 can overflow, this saturates that overflow
-				temp = _mm_subs_pu16(temp, _mm_set1_pi16(0x8000));
-				V1 = _mm_adds_pi16(V1, temp);
-				V1 = _mm_adds_pi16(V1, rounding16);
-				V1 = _mm_srai_pi16(V1, shift);
-				V1 = _mm_add_pi16(V1, chromaoffset);
-				V1 = _mm_adds_pi16(V1, limiter);
-				V1 = _mm_subs_pu16(V1, limiter);
-				V1 = _mm_srai_pi16(V1, precisionshift);
-
-				// Advance the RGB pointers
-				R_ptr = &R_ptr[32]; G_ptr = &G_ptr[32]; B_ptr = &B_ptr[32];
-
-
-				/***** Calculate the second eight Y values *****/
-
-				/***** Load the third four sets of RGB values ****/
-
-				B = _mm_set_pi16(R_ptr[12], R_ptr[8], R_ptr[4], R_ptr[0]);
-				G = _mm_set_pi16(G_ptr[12], G_ptr[8], G_ptr[4], G_ptr[0]);
-				R = _mm_set_pi16(B_ptr[12], B_ptr[8], B_ptr[4], B_ptr[0]);
-
-				// Compute Y
-				temp = _mm_set1_pi16(y_rmult);
-				Y1 = _mm_mullo_pi16(temp, R);
-				temp = _mm_set1_pi16(y_bmult);
-				temp = _mm_mullo_pi16(temp, B);
-				Y1 = _mm_adds_pu16(Y1, temp);
-				temp = _mm_set1_pi16(y_gmult); // As this is greater than 127, we need to shift off the result
-				temp = _mm_mullo_pi16(temp, G);
-				Y1 = _mm_adds_pu16(Y1, temp);
-				Y1 = _mm_adds_pu16(Y1, rounding16);
-				Y1 = _mm_srli_pi16(Y1, shift);
-				Y1 = _mm_add_pi16(Y1, lumaoffset);
-				Y1 = _mm_srai_pi16(Y1, precisionshift);
-
-				/***** Load the fourth four sets of RGB values ****/
-
-				B = _mm_set_pi16(R_ptr[28], R_ptr[24], R_ptr[20], R_ptr[16]);
-				G = _mm_set_pi16(G_ptr[28], G_ptr[24], G_ptr[20], G_ptr[16]);
-				R = _mm_set_pi16(B_ptr[28], B_ptr[24], B_ptr[20], B_ptr[16]);
-
-				// Compute Y
-				temp = _mm_set1_pi16(y_rmult);
-				Y2 = _mm_mullo_pi16(temp, R);
-				temp = _mm_set1_pi16(y_bmult);
-				temp = _mm_mullo_pi16(temp, B);
-				Y2 = _mm_adds_pu16(Y2, temp);
-				temp = _mm_set1_pi16(y_gmult); // As this is greater than 127, we need to shift off the result
-				temp = _mm_mullo_pi16(temp, G);
-				Y2 = _mm_adds_pu16(Y2, temp);
-				Y2 = _mm_adds_pu16(Y2, rounding16);
-				Y2 = _mm_srli_pi16(Y2, shift);
-				Y2 = _mm_add_pi16(Y2, lumaoffset);
-				Y2 = _mm_srai_pi16(Y2, precisionshift);
-
-
-//#if BUILD_PROSPECT//10-bit for everyone
-				*Y_ptr++ = Y1;
-				*Y_ptr++ = Y2;
-//#else
-				// Store the Y value
-//				temp = _mm_packs_pu16(Y1, Y2);
-//				*Y_ptr++ = temp;
-//#endif
-
-
-				/***** Calculate the second four Cb and Cr values *****/
-
-				// Load four RGB for Cb and Cr
-				B = _mm_set_pi16(R_ptr[24], R_ptr[16], R_ptr[8], R_ptr[0]);
-				G = _mm_set_pi16(G_ptr[24], G_ptr[16], G_ptr[8], G_ptr[0]);
-				R = _mm_set_pi16(B_ptr[24], B_ptr[16], B_ptr[8], B_ptr[0]);
-
-				B2 = _mm_set_pi16(R_ptr[28], R_ptr[20], R_ptr[12], R_ptr[4]);
-				G2 = _mm_set_pi16(G_ptr[28], G_ptr[20], G_ptr[12], G_ptr[4]);
-				R2 = _mm_set_pi16(B_ptr[28], B_ptr[20], B_ptr[12], B_ptr[4]);
-
-				B = _mm_add_pi16(B, B2);
-				G = _mm_add_pi16(G, G2);
-				R = _mm_add_pi16(R, R2);
-
-				B = _mm_srli_pi16(B, 1);
-				G = _mm_srli_pi16(G, 1);
-				R = _mm_srli_pi16(R, 1);
-
-				// Compute Cb
-				U2 = _mm_set1_pi16(0);
-				temp = _mm_set1_pi16(u_rmult);
-				temp = _mm_mullo_pi16(temp, R);
-				U2 = _mm_sub_pi16(U2, temp);
-				temp = _mm_set1_pi16(u_gmult);
-				temp = _mm_mullo_pi16(temp, G);
-				U2 = _mm_subs_pi16(U2, temp);// Added this saturation of case where R and G are 255
-				temp = _mm_set1_pi16(u_bmult); // As this is sometimes greater than 127, we need to shift off the result
-				temp = _mm_mullo_pi16(temp, B);
-				temp = _mm_adds_pu16(temp, _mm_set1_pi16(0x8000));// u_bmult * 255 can overflow, this saturates that overflow
-				temp = _mm_subs_pu16(temp, _mm_set1_pi16(0x8000));
-				U2 = _mm_adds_pi16(U2, temp);
-				U2 = _mm_adds_pi16(U2, rounding16);
-				U2 = _mm_srai_pi16(U2, shift);
-				U2 = _mm_add_pi16(U2, chromaoffset);
-				U2 = _mm_adds_pi16(U2, limiter);
-				U2 = _mm_subs_pu16(U2, limiter);
-				U2 = _mm_srai_pi16(U2, precisionshift);
-
-				// Compute Cr
-				V2 = _mm_set1_pi16(0);
-				temp = _mm_set1_pi16(v_gmult);
-				temp = _mm_mullo_pi16(temp, G);
-				V2 = _mm_sub_pi16(V2, temp);
-				temp = _mm_set1_pi16(v_bmult);
-				temp = _mm_mullo_pi16(temp, B);
-				V2 = _mm_subs_pi16(V2, temp);// Added this saturation of case where B and G are 255
-				temp = _mm_set1_pi16(v_rmult); // As this is sometimes greater than 127, we need to shift off the result
-				temp = _mm_mullo_pi16(temp, R);
-				temp = _mm_adds_pu16(temp, _mm_set1_pi16(0x8000));// v_rmult * 255 can overflow, this saturates that overflow
-				temp = _mm_subs_pu16(temp, _mm_set1_pi16(0x8000));
-				V2 = _mm_adds_pi16(V2, temp);
-				V2 = _mm_adds_pi16(V2, rounding16);
-				V2 = _mm_srai_pi16(V2, shift);
-				V2 = _mm_add_pi16(V2, chromaoffset);
-				V2 = _mm_adds_pi16(V2, limiter);
-				V2 = _mm_subs_pu16(V2, limiter);
-				V2 = _mm_srai_pi16(V2, precisionshift);
-
-
-//#if BUILD_PROSPECT//10-bit for everyone
-				*U_ptr++ = V1;
-				*U_ptr++ = V2;
-//#else
-				// Store the CbCr values
-//				temp = _mm_packs_pu16(V1, V2);
-//				*U_ptr++ = temp;
-//#endif
-
-
-//#if BUILD_PROSPECT//10-bit for everyone
-				*V_ptr++ = U1;
-				*V_ptr++ = U2;
-//#else
-//				temp = _mm_packs_pu16(U1, U2);
-//				*V_ptr++ = temp;
-//#endif
-
-				// Advance the RGB pointers
-				R_ptr = &R_ptr[32]; G_ptr = &G_ptr[32]; B_ptr = &B_ptr[32];
-			}
-
-			//_mm_empty();					// Clear the registers
-
-			// Check that the loop ended correctly
-			assert(column == post_column);
-#endif
 			// Process the rest of the column
 
 //#if BUILD_PROSPECT//10-bit for everyone
@@ -12917,161 +9563,7 @@ void ConvertQuickTimeBGRAToFrame16s(uint8_t *bgra, int pitch, FRAME *frame, uint
 
 		for(row = 0; row < display_height; row++)
 		{
-			int column_step = 8;
-			int post_column = roi.width - (roi.width % column_step);
-			PIXEL8U *R_ptr = R_row;
-			PIXEL8U *G_ptr = R_row;
-			PIXEL8U *B_ptr = R_row;
-			__m64 *Y_ptr = (__m64 *)Y_row;
-			__m64 *U_ptr = (__m64 *)U_row;
-			__m64 *V_ptr = (__m64 *)V_row;
-
-			// Convert to YUYV in sets of 2 pixels
-			for(column = 0; column < post_column; column += column_step) {
-				__m64 R, G, B;
-				__m64 Y1, U1, V1;
-				__m64 Y2, U2, V2;
-				__m64 temp;
-
-				/***** Calculate the first four Y, Cb and Cr values *****/
-
-				/***** Load the first four sets of RGB values ****/
-
-				B = _mm_set_pi16(R_ptr[12], R_ptr[8], R_ptr[4], R_ptr[0]);
-				G = _mm_set_pi16(G_ptr[12], G_ptr[8], G_ptr[4], G_ptr[0]);
-				R = _mm_set_pi16(B_ptr[12], B_ptr[8], B_ptr[4], B_ptr[0]);
-
-				// Compute Y
-				temp = _mm_set_pi16(66, 66, 66, 66);
-				Y1 = _mm_mullo_pi16(temp, R);
-				temp = _mm_set_pi16(129, 129, 129, 129);
-				temp = _mm_mullo_pi16(temp, G);
-				Y1 = _mm_add_pi16(Y1, temp);
-				temp = _mm_set_pi16(25, 25, 25, 25);
-				temp = _mm_mullo_pi16(temp, B);
-				Y1 = _mm_add_pi16(Y1, temp);
-				temp = _mm_set_pi16(4224, 4224, 4224, 4224);
-				Y1 = _mm_add_pi16(Y1, temp);
-				Y1 = _mm_srli_pi16(Y1, 8);
-
-				// Compute Cb
-				U1 = _mm_set_pi16(32896, 32896, 32896, 32896);
-				temp = _mm_set_pi16(38, 38, 38, 38);
-				temp = _mm_mullo_pi16(temp, R);
-				U1 = _mm_sub_pi16(U1, temp);
-				temp = _mm_set_pi16(74, 74, 74, 74);
-				temp = _mm_mullo_pi16(temp, G);
-				U1 = _mm_sub_pi16(U1, temp);
-				temp = _mm_set_pi16(112, 112, 112, 112);
-				temp = _mm_mullo_pi16(temp, B);
-				U1 = _mm_add_pi16(U1, temp);
-				U1 = _mm_srli_pi16(U1, 8);
-
-				// Compute Cr
-				V1 = _mm_set_pi16(32896, 32896, 32896, 32896);
-				temp = _mm_set_pi16(94, 94, 94, 94);
-				temp = _mm_mullo_pi16(temp, G);
-				V1 = _mm_sub_pi16(V1, temp);
-				temp = _mm_set_pi16(18, 18, 18, 18);
-				temp = _mm_mullo_pi16(temp, B);
-				V1 = _mm_sub_pi16(V1, temp);
-				temp = _mm_set_pi16(112, 112, 112, 112);
-				temp = _mm_mullo_pi16(temp, R);
-				V1 = _mm_add_pi16(V1, temp);
-				V1 = _mm_srli_pi16(V1, 8);
-
-				// Advance the RGB pointers
-				R_ptr = &R_ptr[16]; G_ptr = &G_ptr[16]; B_ptr = &B_ptr[16];
-
-
-				/***** Calculate the second four Y, Cb and Cr values *****/
-
-				/***** Load the second four sets of RGB values ****/
-
-				B = _mm_set_pi16(R_ptr[12], R_ptr[8], R_ptr[4], R_ptr[0]);
-				G = _mm_set_pi16(G_ptr[12], G_ptr[8], G_ptr[4], G_ptr[0]);
-				R = _mm_set_pi16(B_ptr[12], B_ptr[8], B_ptr[4], B_ptr[0]);
-
-				// Compute Y
-				temp = _mm_set_pi16(66, 66, 66, 66);
-				Y2 = _mm_mullo_pi16(temp, R);
-				temp = _mm_set_pi16(129, 129, 129, 129);
-				temp = _mm_mullo_pi16(temp, G);
-				Y2 = _mm_add_pi16(Y2, temp);
-				temp = _mm_set_pi16(25, 25, 25, 25);
-				temp = _mm_mullo_pi16(temp, B);
-				Y2 = _mm_add_pi16(Y2, temp);
-				temp = _mm_set_pi16(4224, 4224, 4224, 4224);
-				Y2 = _mm_add_pi16(Y2, temp);
-				Y2 = _mm_srli_pi16(Y2, 8);
-
-				// Compute Cb
-				U2 = _mm_set_pi16(32896, 32896, 32896, 32896);
-				temp = _mm_set_pi16(38, 38, 38, 38);
-				temp = _mm_mullo_pi16(temp, R);
-				U2 = _mm_sub_pi16(U2, temp);
-				temp = _mm_set_pi16(74, 74, 74, 74);
-				temp = _mm_mullo_pi16(temp, G);
-				U2 = _mm_sub_pi16(U2, temp);
-				temp = _mm_set_pi16(112, 112, 112, 112);
-				temp = _mm_mullo_pi16(temp, B);
-				U2 = _mm_add_pi16(U2, temp);
-				U2 = _mm_srli_pi16(U2, 8);
-
-				// Compute Cr
-				V2 = _mm_set_pi16(32896, 32896, 32896, 32896);
-				temp = _mm_set_pi16(94, 94, 94, 94);
-				temp = _mm_mullo_pi16(temp, G);
-				V2 = _mm_sub_pi16(V2, temp);
-				temp = _mm_set_pi16(18, 18, 18, 18);
-				temp = _mm_mullo_pi16(temp, B);
-				V2 = _mm_sub_pi16(V2, temp);
-				temp = _mm_set_pi16(112, 112, 112, 112);
-				temp = _mm_mullo_pi16(temp, R);
-				V2 = _mm_add_pi16(V2, temp);
-				V2 = _mm_srli_pi16(V2, 8);
-
-				// Store the Y value
-				temp = _mm_packs_pu16(Y1, Y2);
-
-#if STRICT_SATURATE		// Perform strict saturation on YUV if required
-				temp = _mm_subs_pu8(temp, _mm_set1_pi8(16));
-				temp = _mm_adds_pu8(temp, _mm_set1_pi8(36));	// 36 = 16 + 20 = 16 + (255-235)
-				temp = _mm_subs_pu8(temp, _mm_set1_pi8(20));
-#endif
-
-				*Y_ptr++ = temp;
-
-				// Store the Cr value
-				temp = _mm_packs_pu16(V1, V2);
-
-#if STRICT_SATURATE		// Perform strict saturation on YUV if required
-				temp = _mm_subs_pu8(temp, _mm_set1_pi8(16));
-				temp = _mm_adds_pu8(temp, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				temp = _mm_subs_pu8(temp, _mm_set1_pi8(15));
-#endif
-
-				*U_ptr++ = temp;
-
-				// Store the Cb value
-				temp = _mm_packs_pu16(U1, U2);
-
-#if STRICT_SATURATE		// Perform strict saturation on YUV if required
-				temp = _mm_subs_pu8(temp, _mm_set1_pi8(16));
-				temp = _mm_adds_pu8(temp, _mm_set1_pi8(31));	// 31 = 16 + 15 = 16 + (255-240)
-				temp = _mm_subs_pu8(temp, _mm_set1_pi8(15));
-#endif
-
-				*V_ptr++ = temp;
-
-				// Advance the RGB pointers
-				R_ptr = &R_ptr[16]; G_ptr = &G_ptr[16]; B_ptr = &B_ptr[16];
-			}
-
-			//_mm_empty();					// Clear the registers
-
-			// Check that the loop ended correctly
-			assert(column == post_column);
+			column = 0;
 
 			// Process the rest of the column
 			for(; column < roi.width; column++) {
@@ -13137,6 +9629,7 @@ void ConvertQuickTimeBGRAToFrame16s(uint8_t *bgra, int pitch, FRAME *frame, uint
 
 	//_mm_empty();	// Clear the mmx register state
 }
+
 #endif
 /*!
 	@brief Convert the Avid 2.8 packed format to planes of 10-bit unsigned pixels

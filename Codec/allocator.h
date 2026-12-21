@@ -24,8 +24,7 @@
 #include <stdlib.h>
 #include <memory.h>
 #include <assert.h>
-#include "config.h"
-#include <emmintrin.h>				// Include support for SSE2 intrinsics
+#include "config.h"							// brings Common/cfhd_port.h
 
 // The codec SDK and the codec library use the same memory allocator
 #include "../Common/CFHDAllocator.h"
@@ -49,9 +48,6 @@
 #endif
 
 #else
-
-// The GCC compiler requires declaration of the aligned memory allocation routines
-#include <mm_malloc.h>
 
 #ifndef INLINE
 #define INLINE inline

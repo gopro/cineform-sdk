@@ -95,3 +95,78 @@ int GetProcessorCount()
 }
 
 #endif
+
+#if defined(_M_IX86) || defined(_M_X64) || defined(__i386__) || defined(__x86_64__)
+#if defined(_MSC_VER)
+#include <intrin.h>
+
+static void cfhd_cpuid(int regs[4], int leaf, int subleaf)
+{
+	__cpuidex(regs, leaf, subleaf);
+}
+
+static uint64_t cfhd_xgetbv0(void)
+{
+	return _xgetbv(0);
+}
+#else
+#include <cpuid.h>
+
+static void cfhd_cpuid(int regs[4], int leaf, int subleaf)
+{
+	__cpuid_count((unsigned int)leaf, (unsigned int)subleaf,
+	              regs[0], regs[1], regs[2], regs[3]);
+}
+
+static uint64_t cfhd_xgetbv0(void)
+{
+	uint32_t lo, hi;
+	__asm__ __volatile__("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
+	return ((uint64_t)hi << 32) | lo;
+}
+#endif
+
+uint32_t cfhd_cpu_caps(void)
+{
+	int regs[4] = {0, 0, 0, 0};
+	int max_leaf;
+	uint32_t caps = CFHD_CPU_SCALAR;
+
+	cfhd_cpuid(regs, 0, 0);
+	max_leaf = regs[0];
+	if (max_leaf < 1)
+		return caps;
+
+	cfhd_cpuid(regs, 1, 0);
+	if (regs[3] & (1 << 26)) caps |= CFHD_CPU_SSE2;
+	if (regs[2] & (1 << 9))  caps |= CFHD_CPU_SSSE3;
+	if (regs[2] & (1 << 19)) caps |= CFHD_CPU_SSE41;
+
+	/* AVX requires both OSXSAVE (bit 27), AVX (bit 28), and OS XMM/YMM save (XCR0[2:1] == 11b) */
+	if ((regs[2] & (1 << 27)) && (regs[2] & (1 << 28)))
+	{
+		if ((cfhd_xgetbv0() & 0x6u) == 0x6u)
+		{
+			caps |= CFHD_CPU_AVX;
+			if (max_leaf >= 7)
+			{
+				cfhd_cpuid(regs, 7, 0);
+				if (regs[1] & (1 << 5))
+					caps |= CFHD_CPU_AVX2;
+			}
+		}
+	}
+
+	return caps;
+}
+#elif defined(_M_ARM64) || defined(__aarch64__)
+uint32_t cfhd_cpu_caps(void)
+{
+	return CFHD_CPU_NEON;
+}
+#else
+uint32_t cfhd_cpu_caps(void)
+{
+	return CFHD_CPU_SCALAR;
+}
+#endif
